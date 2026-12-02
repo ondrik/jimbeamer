@@ -242,8 +242,8 @@ toc:      true
 | `linkcolor` | whatever `urlcolor` is | colour for internal `[text](#label)` links |
 | `smart` | `true` | turn `"` into typographic quotes |
 | `highlight` | `hlbl` | the macro `==this==` becomes |
-| `highlight-plus` | `hlgr` | the macro `=+=this==` becomes |
-| `highlight-minus` | `hlrd` | the macro `=-=this==` becomes |
+| `highlight-plus` | `hlgr` | the macro `=+=this==` becomes, or a list of them, one per level |
+| `highlight-minus` | `hlrd` | the macro `=-=this==` becomes, or a list of them, one per level |
 
 A few things worth knowing about that table:
 
@@ -817,6 +817,18 @@ A sign between the opening `=`s picks another colour: `=+=good==` becomes
 `\hlgr{good}` and `=-=bad==` becomes `\hlrd{bad}`, named by the
 `highlight-plus` and `highlight-minus` keys. The closer is `==` either way,
 and the rules are the same.
+
+Repeating the sign raises the level: `=++=better==`, `=+++=best==`, and
+`=--=` and on for red; the signs may not be mixed. Every level is `\hlgr`
+(or `\hlrd`) until the key names more: given a list, level *n* takes the
+*n*-th macro and the last one serves every level above it.
+
+```yaml
+highlight-plus: [hlgr, hldgr]    # =+= is \hlgr, =++= and up are \hldgr
+```
+
+On the command line the list is comma-separated:
+`-V highlight-minus=hlrd,alert`.
 
 **Strikethrough.** `~~like this~~` becomes `\sout{like this}`, from `ulem`,
 which breaks across a line; the delimiters follow the highlight's rules. Only

@@ -64,7 +64,8 @@ header-includes: |
 
 # Lists and text
 * users try ==**input vectors**==, trying to break a program
-* =+=what works== and =-=what does not==, side by side
+* =+=what works== and =-=what does not==, side by side, and
+  =++=what works better== and =--=what does not at all==
 * ~~trying every input~~ is hopeless, ~~Fig.~1~~ notwithstanding
 * accented prose reaches the PDF: *naïve*, *café*, *Köln*
 * [not true]{.hlrd}, and \hlbl{the macro spelled out} still works

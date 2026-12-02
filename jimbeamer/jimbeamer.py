@@ -335,6 +335,10 @@ SPAN_CLASS_RE = re.compile(r'\.([A-Za-z@][-\w@]*)')
 # '=+=good==', '=-=bad=='.  Each is the metadata key that names its macro,
 # and the macro used when the key is absent.  A table so that a third
 # colour is one line, here and nowhere else in the converter.
+#
+# A signed one has levels, '=++=better==' and on, one per repeat of the
+# sign.  The key may name a macro per level, as a list; the last one named
+# serves every level above it, so a single name, the default, serves all.
 HIGHLIGHTS = {
     '': ('highlight', 'hlbl'),
     '+': ('highlight-plus', 'hlgr'),
@@ -1529,7 +1533,9 @@ class Highlight(marko.inline.InlineElement):
 
 The sign between the opening '='s picks the entry in HIGHLIGHTS, and so the
 macro: `\\hlbl`, `\\hlgr` or `\\hlrd` unless the metadata names others.
-The closer is '==' whatever the opener was.  The delimiters may not sit
+Repeating the sign raises the level, '=++=this==', which picks among the
+macros the metadata names for that sign; the signs may not be mixed.  The
+closer is '==' whatever the opener was.  The delimiters may not sit
 against whitespace, as with '**', and a run of three or more '=' is left
 alone so that a setext heading underline is never mistaken for one.
 """
@@ -1537,13 +1543,15 @@ alone so that a setext heading underline is never mistaken for one.
     # above emphasis, so that '==**x**==' nests the right way round; below
     # code spans and maths, so that '$a == b$' is left alone
     priority = 6
-    pattern = re.compile(r'(?<![=\\])=(?P<sign>[-+]?)=(?![=\s])'
+    pattern = re.compile(r'(?<![=\\])=(?P<sign>\++|-*)=(?![=\s])'
                          r'(?P<text>(?:[^=]|=(?!=))+?)(?<!\s)==(?!=)')
     parse_children = True
     parse_group = 'text'
 
     def __init__(self, match):
-        self.sign = match.group('sign')
+        signs = match.group('sign')
+        self.sign = signs[:1]
+        self.level = max(len(signs), 1)
 
 
 class Strikethrough(marko.inline.InlineElement):
@@ -2016,6 +2024,20 @@ natural way to close a list up, and '\\setlength{\\itemsep}{0}' is an
         return None
     text = scalar(value)
     return text + 'em' if BARE_NUMBER_RE.match(text) else text
+
+
+###########################################
+def macro_names(value, default):
+    """macro_names(object, str) -> tuple
+
+The macros a highlight key names, one per level: a YAML list, or names
+separated by commas or spaces, which is what '-V' can say.  `default' when
+it names none.
+"""
+    items = value if isinstance(value, (list, tuple)) else [value]
+    names = tuple(name for item in items if item is not None
+                  for name in re.split(r'[\s,]+', str(item)) if name)
+    return names or (default,)
 
 
 ###########################################
@@ -2553,8 +2575,9 @@ happens inside `inline code', where the text is meant to be literal.
     url_color = DEFAULT_URL_COLOR
     link_color = DEFAULT_URL_COLOR
 
-    #: the macro each highlight becomes, by its sign; set by make_markdown()
-    highlights = {sign: macro for sign, (_, macro) in HIGHLIGHTS.items()}
+    #: the macros each highlight becomes, by its sign and then its level;
+    #: set by make_markdown()
+    highlights = {sign: (macro,) for sign, (_, macro) in HIGHLIGHTS.items()}
 
     #: whether '"' becomes a typographic quote; set by make_markdown()
     smart = True
@@ -3136,7 +3159,8 @@ is a Literal and never reaches this either, which is the way out.
         return '\\' + char if char in LATEX_SPECIALS else char
 
     def render_highlight(self, element):
-        return '\\%s{%s}' % (self.highlights[element.sign],
+        macros = self.highlights[element.sign]
+        return '\\%s{%s}' % (macros[min(element.level, len(macros)) - 1],
                                self.render_children(element))
 
     def render_strikethrough(self, element):
@@ -3261,7 +3285,7 @@ because link colours are a property of the document, not of the run.
                      'escapechar': opts.escapechar,
                      'url_color': url_color,
                      'link_color': link_color,
-                     'highlights': {sign: str(meta.get(key) or macro)
+                     'highlights': {sign: macro_names(meta.get(key), macro)
                                     for sign, (key, macro)
                                     in HIGHLIGHTS.items()},
                      'smart': as_bool(meta.get('smart'), True),
