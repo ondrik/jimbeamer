@@ -242,8 +242,8 @@ toc:      true
 | `linkcolor` | whatever `urlcolor` is | colour for internal `[text](#label)` links |
 | `smart` | `true` | turn `"` into typographic quotes |
 | `highlight` | `hlbl` | the macro `==this==` becomes |
-| `highlight-plus` | `hlgr` | the macro `=+=this==` becomes, or a list of them, one per level |
-| `highlight-minus` | `hlrd` | the macro `=-=this==` becomes, or a list of them, one per level |
+| `highlight-plus` | `hlgr, hlgr textbf` | the macros `=+=this==` becomes, level by level |
+| `highlight-minus` | `hlrd, hlrd textbf` | the macros `=-=this==` becomes, level by level |
 
 A few things worth knowing about that table:
 
@@ -818,16 +818,21 @@ A sign between the opening `=`s picks another colour: `=+=good==` becomes
 `highlight-plus` and `highlight-minus` keys. The closer is `==` either way,
 and the rules are the same.
 
-Repeating the sign raises the level: `=++=better==`, `=+++=best==`, and
-`=--=` and on for red; the signs may not be mixed. Every level is `\hlgr`
-(or `\hlrd`) until the key names more: given a list, level *n* takes the
-*n*-th macro and the last one serves every level above it.
+Repeating the sign raises the level: `=++=better==` is bold as well,
+`\hlgr{\textbf{better}}`, and so is everything above it — `=+++=` and on
+saturate there. Red is the same with `=--=`. The signs may not be mixed.
+
+The key names the macros level by level: commas (or a YAML list) separate
+the levels, spaces nest macros within one, outermost first, and the last
+level serves every level above it. The defaults are written that way:
 
 ```yaml
-highlight-plus: [hlgr, hldgr]    # =+= is \hlgr, =++= and up are \hldgr
+highlight-plus: hlgr, hlgr textbf     # the default
+highlight-minus: [hlrd, alert, alert textit]
 ```
 
-On the command line the list is comma-separated:
+A single name serves every level, so `highlight-plus: hlgr` gives up the
+bold. On the command line it is the comma form:
 `-V highlight-minus=hlrd,alert`.
 
 **Strikethrough.** `~~like this~~` becomes `\sout{like this}`, from `ulem`,

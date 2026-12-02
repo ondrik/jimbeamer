@@ -1724,45 +1724,70 @@ def test_a_signed_highlight_macro_can_be_chosen(convert, key, source,
 
 
 @pytest.mark.parametrize('source, expected', [
-    pytest.param('=++=x==', '\\hlgr{x}', id='plus-two'),
-    pytest.param('=+++=x==', '\\hlgr{x}', id='plus-three'),
-    pytest.param('=--=x==', '\\hlrd{x}', id='minus-two'),
-    pytest.param('=---=**x**==', '\\hlrd{\\textbf{x}}', id='minus-three'),
+    pytest.param('=++=x==', '\\hlgr{\\textbf{x}}', id='plus-two'),
+    pytest.param('=+++=x==', '\\hlgr{\\textbf{x}}', id='plus-three'),
+    pytest.param('=++++++=x==', '\\hlgr{\\textbf{x}}', id='plus-six'),
+    pytest.param('=--=x==', '\\hlrd{\\textbf{x}}', id='minus-two'),
+    pytest.param('=---=*x*==', '\\hlrd{\\textbf{\\emph{x}}}',
+                 id='minus-three'),
 ])
-def test_every_level_is_the_same_macro_by_default(render, source, expected):
+def test_the_second_level_adds_bold_and_saturates(render, source, expected):
     assert expected in render('# S\n\n%s\n' % source)
 
 
 @pytest.mark.parametrize('setting', [
-    pytest.param('highlight-plus: [hlgr, hldgr, alert]\n', id='yaml-list'),
-    pytest.param('highlight-plus: hlgr, hldgr, alert\n', id='commas'),
-    pytest.param('highlight-plus: hlgr hldgr alert\n', id='spaces'),
+    pytest.param('highlight-plus: [hlgr, hldgr, alert textit]\n',
+                 id='yaml-list'),
+    pytest.param('highlight-plus: [hlgr, hldgr, [alert, textit]]\n',
+                 id='yaml-list-nested'),
+    pytest.param('highlight-plus: hlgr, hldgr, alert textit\n',
+                 id='commas'),
 ])
-def test_a_list_names_a_macro_per_level(convert, setting):
+def test_a_list_names_the_macros_per_level(convert, setting):
     result = convert('---\n%s---\n\n# S\n\n=+=a== =++=b== =+++=c== '
                      '=++++=d== =-=e==\n' % setting)
-    assert '\\hlgr{a} \\hldgr{b} \\alert{c} \\alert{d} \\hlrd{e}' in result
+    assert ('\\hlgr{a} \\hldgr{b} \\alert{\\textit{c}} '
+            '\\alert{\\textit{d}} \\hlrd{e}') in result
+
+
+def test_one_name_serves_every_level(convert):
+    """Naming a key replaces its levels, the bold one included."""
+    result = convert('---\nhighlight-minus: alert\n---\n\n# S\n\n'
+                     '=-=a== =--=b==\n')
+    assert '\\alert{a} \\alert{b}' in result
 
 
 def test_a_level_can_be_named_on_the_command_line(script, tmp_path):
     source = tmp_path / 'deck.md'
     source.write_text('# S\n\n=-=a== =--=b==\n', encoding='utf-8')
-    done = run(script, str(source), '-V', 'highlight-minus=hlrd,alert',
+    done = run(script, str(source), '-V', 'highlight-minus=hlrd,alert textit',
                '-o', '-')
     assert done.returncode == 0, done.stderr
-    assert '\\hlrd{a} \\alert{b}' in done.stdout
+    assert '\\hlrd{a} \\alert{\\textit{b}}' in done.stdout
 
 
 @pytest.mark.parametrize('value, expected', [
-    pytest.param(None, ('d',), id='absent'),
-    pytest.param('', ('d',), id='empty'),
-    pytest.param([], ('d',), id='empty-list'),
-    pytest.param('x', ('x',), id='one'),
-    pytest.param(['x', 'y z'], ('x', 'y', 'z'), id='list-holding-spaces'),
-    pytest.param(' x , y ', ('x', 'y'), id='padded'),
+    pytest.param(None, (('d',),), id='absent'),
+    pytest.param('', (('d',),), id='empty'),
+    pytest.param([], (('d',),), id='empty-list'),
+    pytest.param(' , ', (('d',),), id='only-commas'),
+    pytest.param('x', (('x',),), id='one'),
+    pytest.param('x y', (('x', 'y'),), id='nested'),
+    pytest.param(' x , y z ', (('x',), ('y', 'z')), id='padded'),
+    pytest.param(['x', 'y z'], (('x',), ('y', 'z')), id='list'),
+    pytest.param(['x', ['y', 'z']], (('x',), ('y', 'z')), id='list-in-list'),
+    pytest.param(['x, y'], (('x',), ('y',)), id='commas-in-a-list'),
 ])
-def test_macro_names(jimbeamer, value, expected):
-    assert jimbeamer.macro_names(value, 'd') == expected
+def test_highlight_levels(jimbeamer, value, expected):
+    assert jimbeamer.highlight_levels(value, 'd') == expected
+
+
+def test_the_default_levels_are_read_as_a_key_would_be(jimbeamer):
+    levels = {sign: jimbeamer.highlight_levels(None, default)
+              for sign, (_, default) in jimbeamer.HIGHLIGHTS.items()}
+    assert levels == {'': (('hlbl',),),
+                      '+': (('hlgr',), ('hlgr', 'textbf')),
+                      '-': (('hlrd',), ('hlrd', 'textbf'))}
 
 
 def test_highlight_does_not_eat_a_setext_heading(render):

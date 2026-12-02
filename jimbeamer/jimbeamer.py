@@ -332,17 +332,18 @@ Whether `line` is the fence that closes this one.
 SPAN_CLASS_RE = re.compile(r'\.([A-Za-z@][-\w@]*)')
 
 # The highlights, by the sign between the opening '='s: '==plain==',
-# '=+=good==', '=-=bad=='.  Each is the metadata key that names its macro,
-# and the macro used when the key is absent.  A table so that a third
-# colour is one line, here and nowhere else in the converter.
+# '=+=good==', '=-=bad=='.  Each is the metadata key that names its macros,
+# and what is used when the key is absent, written the way the key would
+# be.  A table so that a third colour is one line, here and nowhere else.
 #
 # A signed one has levels, '=++=better==' and on, one per repeat of the
-# sign.  The key may name a macro per level, as a list; the last one named
-# serves every level above it, so a single name, the default, serves all.
+# sign.  Commas separate the levels and spaces nest macros within one,
+# outermost first; the last level serves every level above it.  So a second
+# level of colour and bold is where '=+++=' and beyond saturate.
 HIGHLIGHTS = {
     '': ('highlight', 'hlbl'),
-    '+': ('highlight-plus', 'hlgr'),
-    '-': ('highlight-minus', 'hlrd'),
+    '+': ('highlight-plus', 'hlgr, hlgr textbf'),
+    '-': ('highlight-minus', 'hlrd, hlrd textbf'),
 }
 
 # A '"' opens a quotation when it follows one of these, or nothing at all,
@@ -2027,17 +2028,24 @@ natural way to close a list up, and '\\setlength{\\itemsep}{0}' is an
 
 
 ###########################################
-def macro_names(value, default):
-    """macro_names(object, str) -> tuple
+def highlight_levels(value, default):
+    """highlight_levels(object, str) -> tuple
 
-The macros a highlight key names, one per level: a YAML list, or names
-separated by commas or spaces, which is what '-V' can say.  `default' when
-it names none.
+The levels a highlight key names, each a tuple of macros, outermost first.
+Commas or the items of a YAML list separate levels, and spaces the macros
+nested within one -- '-V' can only say it the first way, and a list item
+may itself be a list.  `default', read the same way, when it names none.
 """
     items = value if isinstance(value, (list, tuple)) else [value]
-    names = tuple(name for item in items if item is not None
-                  for name in re.split(r'[\s,]+', str(item)) if name)
-    return names or (default,)
+    levels = []
+    for item in items:
+        if isinstance(item, (list, tuple)):
+            item = ' '.join(str(name) for name in item)
+        if item is None:
+            continue
+        levels += [tuple(level.split()) for level in str(item).split(',')]
+    levels = tuple(level for level in levels if level)
+    return levels or highlight_levels(default, 'hlbl')
 
 
 ###########################################
@@ -2577,7 +2585,8 @@ happens inside `inline code', where the text is meant to be literal.
 
     #: the macros each highlight becomes, by its sign and then its level;
     #: set by make_markdown()
-    highlights = {sign: (macro,) for sign, (_, macro) in HIGHLIGHTS.items()}
+    highlights = {sign: highlight_levels(levels, 'hlbl')
+                  for sign, (_, levels) in HIGHLIGHTS.items()}
 
     #: whether '"' becomes a typographic quote; set by make_markdown()
     smart = True
@@ -3159,9 +3168,11 @@ is a Literal and never reaches this either, which is the way out.
         return '\\' + char if char in LATEX_SPECIALS else char
 
     def render_highlight(self, element):
-        macros = self.highlights[element.sign]
-        return '\\%s{%s}' % (macros[min(element.level, len(macros)) - 1],
-                               self.render_children(element))
+        levels = self.highlights[element.sign]
+        text = self.render_children(element)
+        for name in reversed(levels[min(element.level, len(levels)) - 1]):
+            text = '\\%s{%s}' % (name, text)    # the first ends up outermost
+        return text
 
     def render_strikethrough(self, element):
         return '\\sout{%s}' % self.render_children(element)
@@ -3285,8 +3296,9 @@ because link colours are a property of the document, not of the run.
                      'escapechar': opts.escapechar,
                      'url_color': url_color,
                      'link_color': link_color,
-                     'highlights': {sign: macro_names(meta.get(key), macro)
-                                    for sign, (key, macro)
+                     'highlights': {sign: highlight_levels(meta.get(key),
+                                                           levels)
+                                    for sign, (key, levels)
                                     in HIGHLIGHTS.items()},
                      'smart': as_bool(meta.get('smart'), True),
                      'metadata': meta,
