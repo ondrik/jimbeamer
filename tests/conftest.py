@@ -67,7 +67,7 @@ header-includes: |
 * =+=what works== and =-=what does not==, side by side, and
   =++=what works better== and =--=what does not at all==, and ===what
   to remember==
-* ~~trying every input~~ is hopeless, ~~Fig.~1~~ notwithstanding
+* ~~trying every input~~ is hopeless[^hopeless], ~~Fig.~1~~ notwithstanding
 * accented prose reaches the PDF: *naïve*, *café*, *Köln*
 * [not true]{.hlrd}, and \hlbl{the macro spelled out} still works
 * a link whose URL has a fragment and an escape:
@@ -159,11 +159,15 @@ title: On the screen only
 ifnot: handout
 ---
 
-* a slide the handout leaves out, by the block that declares it
+* a slide the handout leaves out, by the block that declares it[^screen]
 
 # Used materials from
 * Jan Strejček, Masaryk University
 * Michael Hicks, University of Maryland
+
+[^hopeless]: Even for a program reading *ten* bytes: $2^{80}$ inputs.
+[^screen]: Referenced only from a slide the handout drops, which is not
+    a reason to call the definition unused.
 '''
 
 
