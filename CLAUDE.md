@@ -148,7 +148,10 @@ macros. `$JIMBEAMER_TEMPLATE` is the deck's default only; `-t` is for both.
 In a document `@abstract` is lifted out like `@preamble`, by the same
 `split_blocks()`, but its contents are Markdown, so a fence inside it is
 respected and it is parsed on its own later; in a deck it stays a
-directive.
+directive. It is the only way to write an abstract: there is deliberately
+no `abstract:` key, and `convert()` sets `$abstract` unconditionally so that
+one in the metadata cannot reach the template through the pass-through of
+every key.
 
 **`@preamble` is not a directive.** It is taken out of the source in
 `BeamerMarkdown.parse()`, beside `strip_comments()` and for the same reason:

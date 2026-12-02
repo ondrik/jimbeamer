@@ -1073,34 +1073,49 @@ preprocessed by marko in any case.
 def split_preamble(text):
     """split_preamble(str) -> (str, str)
 
-The '@preamble' blocks of `text', and the rest: see split_blocks().
+The '@preamble' blocks of `text', joined in the order they were written,
+and the rest: see split_blocks().
 """
-    return split_blocks(text, 'preamble', PREAMBLE_OPEN_RE, markdown=False)
+    pieces, text = split_blocks(text, 'preamble', PREAMBLE_OPEN_RE,
+                                markdown=False)
+    return ''.join(pieces).strip('\n'), text
 
 
 ###########################################
 def split_abstract(text):
     """split_abstract(str) -> (str, str)
 
-A document's '@abstract' blocks, and the rest: see split_blocks().
+A document's '@abstract' block, and the rest: see split_blocks().
+
+There is one abstract.  A second block is reported and left out rather
+than joined to the first: two places in a document each saying "this is
+the abstract" is a mistake, and which of them was meant is not something
+to guess.
 """
-    return split_blocks(text, 'abstract', ABSTRACT_OPEN_RE, markdown=True)
+    pieces, text = split_blocks(text, 'abstract', ABSTRACT_OPEN_RE,
+                                markdown=True)
+    if len(pieces) > 1:
+        print("%s: warning: a document has one '@abstract'; the %d after the"
+              ' first %s left out' % (PROG, len(pieces) - 1,
+                                      'is' if len(pieces) == 2 else 'are'),
+              file=sys.stderr)
+    return (pieces[0].strip('\n') if pieces else ''), text
 
 
 ###########################################
 def split_blocks(text, name, opener, markdown):
-    """split_blocks(str, str, re.Pattern, bool) -> (str, str)
+    """split_blocks(str, str, re.Pattern, bool) -> ([str], str)
 
 Takes the blocks `opener' starts, '@preamble' or '@abstract', out of `text'
-and hands them back with what is left of the document.
+and hands them back, one string each, with what is left of the document.
+Whether several are joined or one is an error is the caller's business.
 
 This runs before marko, and before the comment stripper.  A preamble's
 contents are LaTeX and are not read as anything else, so a '%' line in
 there is a LaTeX comment and stays one.  An abstract's are Markdown and are
 parsed later on their own, comments and all -- which is what `markdown'
 says, and why a fence inside one is still a fence, whose quoted '@end' does
-not close the block.  Several blocks are allowed and are joined in the
-order they were written, a blank line between.
+not close the block.
 
 A block inside a fenced code block or a hand-written verbatim environment is
 not one of these, for the same reason a '%' there is not a comment.  A
@@ -1149,9 +1164,7 @@ slide rather than the rest of the deck.
               file=sys.stderr)
         pieces.append(''.join(block))
 
-    joiner = '\n\n' if markdown else ''
-    return (joiner.join(piece.strip('\n') if markdown else piece
-                        for piece in pieces).strip('\n'), ''.join(kept))
+    return pieces, ''.join(kept)
 
 
 ###########################################
@@ -2160,19 +2173,6 @@ may itself be a list.  `default', read the same way, when it names none.
         levels += [tuple(level.split()) for level in str(item).split(',')]
     levels = tuple(level for level in levels if level)
     return levels or highlight_levels(default, 'hlbl')
-
-
-###########################################
-def scalar_block(value):
-    """scalar_block(object) -> str
-
-A metadata value as Markdown source, keeping its line breaks: a list is
-its items as paragraphs.  scalar() flattens to one line, which would run
-an abstract's paragraphs together.
-"""
-    if isinstance(value, (list, tuple)):
-        return '\n\n'.join(str(item) for item in value)
-    return str(value)
 
 
 ###########################################
@@ -3536,8 +3536,7 @@ not ask.
     #: make_markdown()
     lifts_abstract = False
 
-    #: the '@abstract' blocks of the last document parsed, joined, as
-    #: Markdown
+    #: the '@abstract' block of the last document parsed, as Markdown
     abstract = ''
 
     def parse(self, text):
@@ -3691,6 +3690,9 @@ Converts the Markdown source `text' into a complete Beamer document.
 
     markdown = make_markdown(opts, meta)
     ast = markdown.parse(body)
+    # Read now, as the preamble is below: rendering the metadata parses
+    # again, and each parse replaces what the last one lifted out.
+    abstract = markdown.abstract
 
     # '@preamble' is the inline spelling of 'header-includes', so it lands in
     # the same place and after it: what the deck wrote last wins, as the
@@ -3700,12 +3702,6 @@ Converts the Markdown source `text' into a complete Beamer document.
         written = [str(piece)
                    for piece in as_list(meta.get('header-includes'))]
         meta['header-includes'] = '\n'.join(written + [markdown.preamble])
-    # '@abstract' is to 'abstract:' what '@preamble' is to the includes:
-    # the same place, after what the metadata said.
-    if markdown.abstract:
-        written = ([scalar_block(meta['abstract'])]
-                   if meta.get('abstract') else [])
-        meta['abstract'] = '\n\n'.join(written + [markdown.abstract])
     if opts.dump_ast:
         for child in ast.children:
             print(child, file=sys.stderr)
@@ -3717,13 +3713,20 @@ Converts the Markdown source `text' into a complete Beamer document.
 
     variables = build_variables(meta, slides, document)
 
-    # An abstract is prose of any length, paragraphs and all, so it is
-    # rendered as a document of its own rather than as a one-line value.
-    # Not every class has the environment -- book has none, and failed the
-    # build on it -- so LaTeX is asked, and a quotation stands in.
-    if document and meta.get('abstract'):
-        abstract = markdown.render(markdown.parse(scalar_block(
-            meta['abstract'])))
+    # A document's abstract is written in the body, '@abstract', and only
+    # there: prose of any length, paragraphs and all, is no metadata value.
+    # Set whether or not there is one, because build_variables() passes
+    # every metadata key through, and an 'abstract:' would reach the
+    # template as it was typed.  Not every class has the environment --
+    # book has none, and failed the build on it -- so LaTeX is asked, and a
+    # quotation stands in.
+    if document and meta.get('abstract') is not None:
+        print("%s: warning: 'abstract:' in the metadata is not read; write"
+              " the abstract in the body, as '@abstract ... @end abstract'"
+              % PROG, file=sys.stderr)
+    variables['abstract'] = ''
+    if document and abstract:
+        abstract = markdown.render(markdown.parse(abstract))
         variables['abstract'] = ABSTRACT % (abstract, abstract)
 
     # -V can also set a template variable that is not metadata at all.  The

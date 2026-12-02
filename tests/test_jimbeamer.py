@@ -2010,13 +2010,6 @@ def test_a_documents_computed_blocks(convert, meta, present, absent):
         assert text not in without_comments(result)
 
 
-def test_an_abstract_is_markdown_and_may_have_paragraphs(convert):
-    result = convert('---\ndocumentclass: article\nabstract: |\n'
-                     '  One **bold**.\n\n  Two.\n---\n\n# A\n')
-    assert ('\\begin{abstract}\nOne \\textbf{bold}.\n\nTwo.\n\n'
-            '\\end{abstract}') in result
-
-
 def abstract_of(result):
     """abstract_of(str) -> str: what the abstract environment holds."""
     match = re.search(r'\\begin\{abstract\}\n(.*?)\\end\{abstract\}',
@@ -2025,8 +2018,8 @@ def abstract_of(result):
 
 
 def test_an_abstract_may_be_written_in_the_body(convert):
-    """'@abstract' is to 'abstract:' what '@preamble' is to the includes:
-lifted out to its place after the title, wherever it was written."""
+    """'@abstract' is lifted out as '@preamble' is: to its place after the
+title, wherever it was written."""
     result = convert('---\ndocumentclass: article\ntitle: T\n---\n\n'
                      '# A\n\nbefore\n\n@abstract\nOne **bold**.\n'
                      '% a comment\n\nTwo.\n@end abstract\n\nafter\n')
@@ -2038,16 +2031,52 @@ lifted out to its place after the title, wherever it was written."""
     assert result.index('\\maketitle') < result.index('\\begin{abstract}')
 
 
-def test_an_abstract_block_follows_the_metadata_one(convert):
-    result = convert('---\ndocumentclass: article\nabstract: First.\n---\n'
-                     '\n@abstract\nSecond.\n@end\n\n# A\n')
-    assert abstract_of(result) == 'First.\n\nSecond.\n\n'
+@pytest.mark.parametrize('value', [
+    pytest.param('Words.', id='a-line'),
+    pytest.param('|\n  One.\n\n  Two.', id='a-block'),
+])
+def test_an_abstract_in_the_metadata_is_reported_not_read(convert, capsys,
+                                                         value):
+    """There is no 'abstract:' key.  Every key also reaches the template
+as a variable of its name, so without care this one would land in the
+abstract's place as raw text."""
+    result = convert('---\ndocumentclass: article\nabstract: %s\n---\n\n'
+                     '@abstract\nFrom the body.\n@end\n\n# A\n' % value)
+    assert "'abstract:' in the metadata is not read" in \
+        capsys.readouterr().err
+    assert abstract_of(result) == 'From the body.\n\n'
+    assert 'Words' not in result and 'One.' not in result
 
 
-def test_several_abstract_blocks_are_joined(convert):
-    result = convert('---\ndocumentclass: article\n---\n\n@abstract\nOne.\n'
-                     '@end abstract\n\n# A\n\n@abstract\nTwo.\n@end\n')
-    assert abstract_of(result) == 'One.\n\nTwo.\n\n'
+def test_without_an_abstract_block_there_is_no_abstract(convert, capsys):
+    result = convert('---\ndocumentclass: article\nabstract: Words.\n'
+                     '---\n\n# A\n')
+    assert 'abstract' not in without_comments(result).split(
+        '\\begin{document}')[1]
+    assert 'Words' not in result
+
+
+@pytest.mark.parametrize('extra, said', [
+    pytest.param(1, "the 1 after the first is left out", id='a-second'),
+    pytest.param(2, "the 2 after the first are left out", id='two-more'),
+])
+def test_a_document_has_one_abstract(convert, capsys, extra, said):
+    """Which of two was meant is not something to guess: the first is
+kept, the rest are reported and go nowhere -- not the body either."""
+    more = ''.join('@abstract\nExtra %d.\n@end abstract\n\n' % n
+                   for n in range(extra))
+    result = convert('---\ndocumentclass: article\n---\n\n@abstract\n'
+                     'One.\n@end abstract\n\n# A\n\n' + more + 'text\n')
+    assert said in capsys.readouterr().err
+    assert abstract_of(result) == 'One.\n\n'
+    assert 'Extra' not in result
+
+
+def test_several_preambles_are_still_joined(convert):
+    """The abstract's rule is its own; split_blocks() is shared."""
+    result = convert('@preamble\n\\usepackage{a}\n@end preamble\n\n# S\n\n'
+                     '@preamble\n\\usepackage{b}\n@end\n')
+    assert '\\usepackage{a}\n\\usepackage{b}' in result
 
 
 def test_a_fence_in_an_abstract_keeps_its_end(convert):

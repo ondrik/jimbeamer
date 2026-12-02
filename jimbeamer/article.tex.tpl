@@ -76,7 +76,8 @@ $headerincludes
 
 \begin{document}
 
-%% \maketitle when there is a title; metadata: titlepage, toc, abstract
+%% \maketitle when there is a title; metadata: titlepage, toc.  The
+%% abstract is what '@abstract' in the body held.
 $titlepage
 $abstract
 $toc
