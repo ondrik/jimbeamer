@@ -1854,6 +1854,121 @@ def test_render_link(render):
 
 
 ###########################################
+# Footnotes
+###########################################
+
+def test_a_footnote_is_set_where_it_is_referenced(render):
+    body = render('# S\n\nText[^1] here.\n\n[^1]: The note.\n')
+    assert 'Text\\footnote[frame]{\\label{jbfn:1}The note.} here.' in body
+
+
+def test_a_definition_holds_markdown(render):
+    body = render('# S\n\nA[^n]\n\n[^n]: With $x^2$, **bold** and '
+                  '`a_b`.\n')
+    assert ('{\\label{jbfn:1}With $x^2$, \\textbf{bold} and '
+            '\\texttt{a\\_b}.}') in body
+
+
+def test_definitions_on_consecutive_lines_are_each_a_definition(render,
+                                                                capsys):
+    """marko's own made the second a lazy continuation of the first."""
+    body = render('# S\n\nA[^a] B[^b]\n\n[^a]: First.\n[^b]: Second.\n')
+    assert '{\\label{jbfn:1}First.}' in body
+    assert '{\\label{jbfn:2}Second.}' in body
+    assert capsys.readouterr().err == ''
+
+
+def test_the_paragraphs_of_a_definition_are_divided_by_endgraf(render):
+    """beamer's footnote text is not \\long, so a blank line or \\par
+there is "Paragraph ended before \\@makefntext was complete"."""
+    body = render('# S\n\nA[^n]\n\n[^n]: One.\n\n    Two.\n')
+    assert '{\\label{jbfn:1}One.\\endgraf\nTwo.}' in body
+
+
+def test_a_definition_may_continue_after_a_tab(render):
+    body = render('# S\n\nA[^n]\n\n[^n]: One.\n\n\tTwo.\n')
+    assert '{\\label{jbfn:1}One.\\endgraf\nTwo.}' in body
+
+
+def test_a_second_reference_on_the_same_slide_is_a_mark(render):
+    body = render('# S\n\nA[^n] and B[^n].\n\n[^n]: Once.\n')
+    assert body.count('Once.') == 1
+    assert 'B\\footnotemark[\\getrefnumber{jbfn:1}].' in body
+
+
+def test_a_reference_on_a_later_slide_sets_the_note_again(render):
+    """A mark pointing at a slide the audience has left is no note."""
+    body = render('# S\n\nA[^n]\n\n# T\n\nB[^n]\n\n[^n]: Note.\n')
+    assert '{\\label{jbfn:1}Note.}' in body
+    assert '{\\label{jbfn:2}Note.}' in body
+    assert '\\footnotemark' not in body
+
+
+@pytest.mark.parametrize('source, expected', [
+    pytest.param('@columns\n@column 0.5\nA[^n]\n@end columns\n',
+                 'A\\footnote[frame]', id='in-a-column'),
+    pytest.param('==A[^n]==\n', '\\hlbl{A\\footnote[frame]',
+                 id='in-a-highlight'),
+    pytest.param('* A[^n]\n', '\\item A\\footnote[frame]', id='in-a-list'),
+    pytest.param('A[^N]\n', 'A\\footnote[frame]', id='label-case'),
+])
+def test_a_footnote_may_sit_anywhere_in_a_slide(render, source, expected):
+    assert expected in render('# S\n\n%s\n[^n]: Note.\n' % source)
+
+
+@pytest.mark.parametrize('source', [
+    pytest.param('`A[^n]`', id='in-code'),
+    pytest.param('$a[^n]$', id='in-maths'),
+])
+def test_a_footnote_is_not_read_where_markdown_is_not(render, source):
+    body = render('# S\n\n%s and B[^n]\n\n[^n]: Note.\n' % source)
+    assert body.count('\\footnote') == 1
+
+
+def test_a_definition_above_the_first_heading_opens_no_slide(render):
+    body = render('[^n]: Note.\n\n# S\n\nA[^n]\n')
+    assert body.count('\\begin{frame}') == 1
+    assert '{\\label{jbfn:1}Note.}' in body
+
+
+@pytest.mark.parametrize('source', [
+    pytest.param('# S[^n]\n\nA[^n]\n', id='frame-title'),
+    pytest.param('# P {.section}\n\n# S[^n]\n\nA[^n]\n', id='with-section'),
+    pytest.param('# P[^n] {.section}\n\n# S\n\nA[^n]\n', id='section'),
+])
+def test_a_footnote_in_a_heading_is_reported_and_left_out(render, capsys,
+                                                         source):
+    """beamer stops with no PDF at all on a footnote in a frame title.
+The definition is still set at the next reference."""
+    body = render(source + '\n[^n]: Note.\n')
+    assert "footnote '[^n]' in a heading is left out" in \
+        capsys.readouterr().err
+    assert body.count('\\footnote') == 1
+    assert 'A\\footnote[frame]{\\label{jbfn:1}Note.}' in body
+
+
+def test_a_reference_with_no_definition_is_reported(render, capsys):
+    body = render('# S\n\nA[^nope] and [^1].\n\n[^1]: Real.\n')
+    assert "footnote '[^nope]' has no definition" in capsys.readouterr().err
+    assert 'A[^nope] and' in body       # passed through, as LaTeX is
+
+
+def test_a_definition_nothing_references_is_reported(render, capsys):
+    render('# S\n\nA[^1]\n\n[^1]: Used.\n[^2]: Not.\n')
+    err = capsys.readouterr().err
+    assert "footnote '[^2]' is defined but never referenced" in err
+    assert '[^1]' not in err
+
+
+def test_a_footnote_on_a_dropped_slide_is_still_referenced(convert, capsys):
+    """The handout leaving a slide out does not make its note unused."""
+    result = convert('---\nhandout: true\n---\n\n===\ntitle: S\n'
+                     'ifnot: handout\n---\n\nA[^n]\n\n[^n]: Note.\n')
+    assert 'Note.' not in result
+    assert capsys.readouterr().err == ''
+
+
+###########################################
 # Strikethrough
 ###########################################
 
@@ -4198,6 +4313,12 @@ def test_compiles_everything_we_emit(tmp_path, script):
         \\pausex
         * a~non-breaking space
         * ~~struck out~~, ~~**bold** $x$ and Fig.~1~~
+        * a footnote[^1], again[^1], and one of two paragraphs[^2]
+
+        [^1]: With $x^2$ and **bold**.
+        [^2]: The first paragraph.
+
+            The second, which beamer would refuse after a blank line.
 
         # A listing {.fragile}
         ```C
@@ -4245,6 +4366,41 @@ def test_the_deck_compiles(tmp_path, script, deck, deck_path):
     assert errors == [], '\n'.join(errors)
     assert (tmp_path / 'deck.pdf').exists()
     assert re.search(r'Output written .* \((\d+) pages', log)
+
+
+@pdflatex_needed
+def test_footnotes_compile_and_number(tmp_path, script):
+    """Read back off the page: the second reference shows the first
+one's number, not the 0 a lost label gives, and both paragraphs of a
+definition survive."""
+    done, log = compile_latex(tmp_path, doc("""
+        # S
+        One[^a], two[^b], one again[^a].
+
+        @columns
+        @column 0.5
+        In a column[^c].
+        @end columns
+
+        [^a]: First note.
+
+            Its second paragraph.
+        [^b]: Second note.
+        [^c]: From the column.
+    """), script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
+    subprocess.run(['pdflatex', '-interaction=nonstopmode', 'deck.tex'],
+                   cwd=tmp_path, capture_output=True)    # for the labels
+    if shutil.which('pdftotext') is None:
+        return
+    text = ' '.join(subprocess.run(
+        ['pdftotext', 'deck.pdf', '-'], cwd=tmp_path, capture_output=True,
+        encoding='utf-8').stdout.split())
+    text = re.sub(r' (?=[,.])', '', text)   # pdftotext spaces superscripts
+    assert 'One1, two2, one again1.' in text
+    assert 'In a column3.' in text      # numbered, not lettered
+    assert 'First note. Its second paragraph.' in text
 
 
 @pdflatex_needed

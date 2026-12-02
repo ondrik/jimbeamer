@@ -847,6 +847,29 @@ fine, so `~~Fig.~1~~` is one span. The other side of that: two doubled ties
 in one paragraph, as in `see~~\cite{a} and~~\cite{b}`, are read as a span —
 write one `~`, which is what LaTeX sees anyway.
 
+**Footnotes.** `text[^1]` with `[^1]: The note.` anywhere in the deck
+becomes `\footnote[frame]{The note.}` where it is referenced. The label is
+any word, `[^src]` as well as `[^1]`; the definition is Markdown, and may run
+on over indented lines and further paragraphs:
+
+```markdown
+Symbolic execution[^king] explores every path.
+
+[^king]: J. C. King, *Symbolic execution and program testing*, 1976.
+
+    Its second paragraph is indented.
+```
+
+`[frame]` puts the note at the foot of the slide even from inside a column,
+where a plain `\footnote` is lettered and kept to the column. A second
+reference on the same slide is the first one's mark; on a later slide the
+note is set again, since a mark pointing at a slide the audience has left
+explains nothing. Three mistakes are reported: a reference with no
+definition (it passes through, and LaTeX then reads its `^` as maths), a
+definition nothing references, and a footnote in a heading — beamer cannot
+set one in a frame title at all, so it is left out, and its note is set at
+the next reference instead.
+
 **Bracketed spans.** `[text]{.hlrd}` becomes `\hlrd{text}` — the class *is*
 the macro name, so any macro of your own works without being registered, and
 several nest with the first outermost: `[x]{.hlbl .hlgr}` is
@@ -1073,7 +1096,6 @@ Known gaps, kept in full in [`TODO.md`](https://github.com/ondrik/jimbeamer/blob
   `\textbf{...}\par` today.
 * **Syntax highlighting.** Listings' monochrome bold keywords, where pandoc
   colours them through pygments.
-* **Strikethrough and footnotes.**
 * `filecolor`, `citecolor`, `titlegraphic` and `logo` parse and
   are discarded.
 * A multi-line `title` leaks its `\\` into the footline; give an explicit

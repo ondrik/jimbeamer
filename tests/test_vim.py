@@ -106,6 +106,10 @@ a citation [\\[Clarke 81\\]]{.hlvio} inside a span
 
 =++=better== and =---=worse== but =+-=mixed==
 
+A claim[^src] with a source.
+
+[^src]: Where it comes from.
+
 ===bolder== but ===z=== stays
 
 ~~struck out~~ but Fig.~1 is a tie
@@ -254,6 +258,9 @@ def example(tmp_path_factory):
     pytest.param('=++=better==', 'jimbeamerHighlight', id='a-level'),
     pytest.param('===bolder==', 'jimbeamerHighlight', id='a-plain-level'),
     pytest.param('~~struck out~~', 'jimbeamerStrike', id='strikethrough'),
+    pytest.param('A claim[^src]', 'markdownFootnote', id='footnote'),
+    pytest.param('[^src]: Where', 'markdownFootnoteDefinition',
+                 id='footnote-definition'),
     pytest.param('[red]{.hlrd}', 'jimbeamerSpan', id='span'),
     pytest.param('![A caption]', 'jimbeamerImage', id='image'),
 ])

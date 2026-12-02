@@ -14,6 +14,7 @@ import argparse
 import importlib.resources
 import marko
 import marko.block
+import marko.ext.footnote
 import marko.helpers
 import marko.inline
 import os
@@ -2441,6 +2442,46 @@ and the slide after are both in hand.
         return line.strip()
 
 
+class FootnoteDef(marko.ext.footnote.FootnoteDef):
+    """A footnote's definition, '[^label]: text', set where it is referenced.
+
+marko's own, except that it breaks a paragraph.  Without that the second
+of two definitions on consecutive lines -- the way they are written -- was
+a lazy continuation of the first one's text: it became part of that
+footnote, and its own references found nothing.
+"""
+
+    breaks_paragraph = True
+
+
+class UnknownFootnote(marko.inline.InlineElement):
+    """A footnote reference, '[^label]', with no '[^label]: ...' to go with
+it.
+
+marko's FootnoteRef only claims a label that is defined, so without this
+the text went through as it was written -- and LaTeX reads the '^' as
+maths, failing the build on a line that names nothing it could explain.
+It is reported, and still goes through as written, since an unrecognised
+construct is LaTeX by default.
+"""
+
+    priority = 5                # under FootnoteRef, which takes a known one
+    pattern = marko.ext.footnote.FootnoteRef.pattern
+    parse_children = False
+    parse_group = 0
+
+    def __init__(self, match):
+        super().__init__(match)
+        self.label = match.group(1)
+
+    @classmethod
+    def find(cls, text, *, source):
+        for match in super().find(text, source=source):
+            label = marko.helpers.normalize_label(match.group(1))
+            if label not in source.root.footnotes:
+                yield match
+
+
 ###########################################
 def markdown_extension():
     """markdown_extension() -> marko.helpers.MarkoExtension
@@ -2452,7 +2493,12 @@ The elements above, as an extension to register with marko.
                   Span, Highlight, Strikethrough, RawLatexInline, CodeSpan,
                   RawLatexEnvironment, RawLatexMacroLine, SlideMetadata,
                   List, ListItem, Paragraph, CodeBlock, FencedCode,
-                  Directive, DirectiveElse, StrayDirectiveEnd])
+                  Directive, DirectiveElse, StrayDirectiveEnd,
+                  # marko's own footnotes, whose Document keeps the
+                  # definitions where a reference can find them
+                  marko.ext.footnote.Document,
+                  FootnoteDef, marko.ext.footnote.FootnoteRef,
+                  UnknownFootnote])
 
 
 ###########################################
@@ -2593,6 +2639,12 @@ happens inside `inline code', where the text is meant to be literal.
     highlights = {sign: highlight_levels(levels, 'hlbl')
                   for sign, (_, levels) in HIGHLIGHTS.items()}
 
+    #: How a footnote is set.  On a slide, '[frame]' sends it to the foot of
+    #: the frame even from inside a column, where a plain one is lettered
+    #: and kept to the column -- measured, as was that a second reference
+    #: cannot use \footref, which beamer's \footnote does not support.
+    footnote_command = '\\footnote[frame]'
+
     #: whether '"' becomes a typographic quote; set by make_markdown()
     smart = True
 
@@ -2628,11 +2680,15 @@ happens inside `inline code', where the text is meant to be literal.
         self._itemsep = None
         self._list_depth = 0
         self._enum_depth = 0
+        self._footnotes = {}            # label -> its number, once set
+        self._footnote_count = 0
+        self._in_title = 0
+        self.check_footnotes_are_used(element)
         parts = []
         for kind, heading, nodes, meta in self.split_slides(element.children):
             if kind == 'section':
                 title, _, sectioning = split_heading_attributes(
-                    self.render_children(heading))
+                    self.render_title(heading))
                 # a heading above the slide level is a section already; a
                 # sectioning class on it only says which level
                 parts.append('\\%s{%s}\n' % (sectioning or 'section', title))
@@ -2710,8 +2766,10 @@ thematic break starts a frame with no title.
                 slides.append(('frame', None, frame, {}))
             elif frame is None:
                 # material before the first heading: skip the blank lines
-                # left behind by the metadata block, keep anything else
-                if child.get_type() == 'BlankLine':
+                # left behind by the metadata block, and a footnote's
+                # definition, which is set where it is referenced; keep
+                # anything else
+                if child.get_type() in ('BlankLine', 'FootnoteDef'):
                     continue
                 frame = [child]
                 slides.append(('frame', None, frame, {}))
@@ -2768,11 +2826,83 @@ else in it renders no frame at all.
         print("%s: warning: the slide block above '%s' has nothing under it"
               ' but that heading, which starts a slide of its own; put the'
               " title in the block's 'title:' instead of a heading"
-              % (PROG, self.render_children(heading).strip() or '#'),
+              % (PROG, self.render_title(heading).strip() or '#'),
               file=sys.stderr)
+
+    def render_title(self, heading):
+        """render_title(Element) -> str
+
+A heading's text, rendered for a frame title or a section, where a
+footnote cannot go: beamer stops with "Use of \\beamer@finalspec doesn't
+match its definition" and no PDF at all.  A reference there is reported
+and left out, so the definition is still set at the next one.
+"""
+        self._in_title += 1
+        try:
+            return self.render_children(heading)
+        finally:
+            self._in_title -= 1
+
+    def check_footnotes_are_used(self, document):
+        """check_footnotes_are_used(Document) -> None
+
+Reports each footnote that is defined and never referenced.  The tree is
+walked rather than the references counted as they render, because a slide
+or a branch that is left out still references what it references; only a
+definition nothing names anywhere is a mistake.
+"""
+        used = set()
+        pending = [document]
+        while pending:
+            node = pending.pop()
+            if node.get_type() == 'FootnoteRef':
+                used.add(node.label)
+            children = getattr(node, 'children', None)
+            if isinstance(children, list):
+                pending.extend(children)
+        for label in document.footnotes:
+            if label not in used:
+                print("%s: warning: footnote '[^%s]' is defined but never"
+                      ' referenced' % (PROG, label), file=sys.stderr)
+
+    def render_footnote_ref(self, element):
+        if self._in_title:
+            print("%s: warning: footnote '[^%s]' in a heading is left out:"
+                  ' beamer cannot set one in a frame title or a section'
+                  % (PROG, element.label), file=sys.stderr)
+            return ''
+        number = self._footnotes.get(element.label)
+        if number is not None:      # set already: point at it again
+            return '\\footnotemark[\\getrefnumber{jbfn:%d}]' % number
+        self._footnote_count += 1
+        number = self._footnotes[element.label] = self._footnote_count
+        # Each block on its own, divided by \endgraf.  marko makes a
+        # definition's paragraphs tight, which ran two of them together;
+        # and a blank line or \par cannot divide them either, because
+        # beamer's footnote text is not \long -- "Paragraph ended before
+        # \@makefntext was complete", and the first paragraph lost.
+        # \endgraf is the same primitive under a name the check misses.
+        blocks = (self.render(child).strip() for child
+                  in self.root_node.footnotes[element.label].children)
+        return '%s{\\label{jbfn:%d}%s}' % (self.footnote_command, number,
+                                            '\\endgraf\n'.join(
+                                                b for b in blocks if b))
+
+    def render_footnote_def(self, element):
+        return ''                   # set where it is referenced
+
+    def render_unknown_footnote(self, element):
+        print("%s: warning: footnote '[^%s]' has no definition; LaTeX will"
+              " read the '^' as maths" % (PROG, element.label),
+              file=sys.stderr)
+        return element.children
 
     def render_frame(self, heading, nodes, meta=None):
         """render_frame(Element or None, [Element], dict) -> str"""
+        # A footnote referenced again on a later slide is set again there:
+        # a mark pointing at a note on a slide the audience has left is
+        # no note at all.  Within the frame a second reference is a mark.
+        self._footnotes = {}
         meta = meta or {}
         options = []
         title = ''
@@ -2780,7 +2910,7 @@ else in it renders no frame at all.
         sectioning = None
         if heading is not None:
             title, options, sectioning = split_heading_attributes(
-                self.render_children(heading))
+                self.render_title(heading))
 
         # The block form of the same three things.  A heading and a block
         # never describe one frame -- a heading starts a frame of its own --
