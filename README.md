@@ -1021,6 +1021,23 @@ Three keys belong to documents only:
 | `top-level` | `chapter` or `section`, by class | what `#` opens: `part`, `chapter` or `section` |
 | `abstract` | empty | Markdown, paragraphs allowed; the class's `abstract` environment, or a quotation in a class without one |
 
+The abstract can be written in the body instead, which is easier for
+anything longer than a line:
+
+```markdown
+@abstract
+These notes follow the lecture on **symbolic execution**.
+
+A second paragraph.
+@end abstract
+```
+
+It is lifted out to its place after the title wherever it stands, as
+`@preamble` is to the preamble, and comes after an `abstract:` in the
+metadata if there is one as well. Unlike `@preamble`'s, its contents are
+Markdown. In a deck `@abstract` is left alone: it is beamer's own abstract
+environment, where it is written, like any other directive.
+
 `title`, `author`, `date`, `titlepage` (now `\maketitle`), `toc` (now
 `\tableofcontents`), `fontsize`, `classoption`, `fontfamily`, the
 highlight keys and `header-includes` mean what they mean for a deck; the

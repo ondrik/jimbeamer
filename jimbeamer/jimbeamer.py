@@ -519,6 +519,13 @@ HEADING_LINE_RE = re.compile(r'[ \t]{0,3}#{1,6}(?:[ \t]|$)')
 # that what is between the markers is nobody's Markdown.
 PREAMBLE_OPEN_RE = re.compile(r'[ \t]*@preamble[ \t]*$')
 
+# '@abstract' in a document, lifted out the same way into the abstract's
+# place after the title.  Its contents are Markdown, so unlike a preamble's
+# they are parsed -- later, on their own.  In a deck it is left alone, and
+# is the ordinary directive it always was: beamer's abstract environment,
+# where it is written.
+ABSTRACT_OPEN_RE = re.compile(r'[ \t]*@abstract[ \t]*$')
+
 # A bare number is a fraction of \textwidth, so '@column 0.3' is enough.
 BARE_NUMBER_RE = re.compile(r'\d*\.?\d+$')
 
@@ -1066,13 +1073,34 @@ preprocessed by marko in any case.
 def split_preamble(text):
     """split_preamble(str) -> (str, str)
 
-Takes the '@preamble' blocks out of `text' and hands them back with what is
-left of the document.
+The '@preamble' blocks of `text', and the rest: see split_blocks().
+"""
+    return split_blocks(text, 'preamble', PREAMBLE_OPEN_RE, markdown=False)
 
-The contents are LaTeX for the preamble and are not read as anything else:
-this runs before marko, and before the comment stripper, so a '%' line in
-there is a LaTeX comment and stays one.  Several blocks are allowed and are
-joined in the order they were written.
+
+###########################################
+def split_abstract(text):
+    """split_abstract(str) -> (str, str)
+
+A document's '@abstract' blocks, and the rest: see split_blocks().
+"""
+    return split_blocks(text, 'abstract', ABSTRACT_OPEN_RE, markdown=True)
+
+
+###########################################
+def split_blocks(text, name, opener, markdown):
+    """split_blocks(str, str, re.Pattern, bool) -> (str, str)
+
+Takes the blocks `opener' starts, '@preamble' or '@abstract', out of `text'
+and hands them back with what is left of the document.
+
+This runs before marko, and before the comment stripper.  A preamble's
+contents are LaTeX and are not read as anything else, so a '%' line in
+there is a LaTeX comment and stays one.  An abstract's are Markdown and are
+parsed later on their own, comments and all -- which is what `markdown'
+says, and why a fence inside one is still a fence, whose quoted '@end' does
+not close the block.  Several blocks are allowed and are joined in the
+order they were written, a blank line between.
 
 A block inside a fenced code block or a hand-written verbatim environment is
 not one of these, for the same reason a '%' there is not a comment.  A
@@ -1085,13 +1113,16 @@ slide rather than the rest of the deck.
 
     for line in text.splitlines(keepends=True):
         if block is not None:
+            if markdown and scanner.feed(line):
+                block.append(line)      # a listing's line, whatever it says
+                continue
             end = DIRECTIVE_END_RE.match(line)
-            if end and end.group('name') in (None, 'preamble'):
+            if end and end.group('name') in (None, name):
                 pieces.append(''.join(block))
                 block = None
                 continue
             if HEADING_LINE_RE.match(line):
-                print("%s: warning: '@preamble' was never closed" % PROG,
+                print("%s: warning: '@%s' was never closed" % (PROG, name),
                       file=sys.stderr)
                 pieces.append(''.join(block))
                 block = None
@@ -1100,25 +1131,27 @@ slide rather than the rest of the deck.
             block.append(line)
             continue
 
-        # Not while collecting a block: the scanner is asked below the
+        # Not while collecting a preamble: the scanner is asked below the
         # test above, so a fence inside an '@preamble' is LaTeX like the
         # rest of it and leaves no state behind.
         if scanner.feed(line):
             kept.append(line)
             continue
 
-        if PREAMBLE_OPEN_RE.match(line):
+        if opener.match(line):
             block = []
             continue
 
         kept.append(line)
 
     if block is not None:
-        print("%s: warning: '@preamble' was never closed" % PROG,
+        print("%s: warning: '@%s' was never closed" % (PROG, name),
               file=sys.stderr)
         pieces.append(''.join(block))
 
-    return ''.join(pieces).strip('\n'), ''.join(kept)
+    joiner = '\n\n' if markdown else ''
+    return (joiner.join(piece.strip('\n') if markdown else piece
+                        for piece in pieces).strip('\n'), ''.join(kept))
 
 
 ###########################################
@@ -3499,9 +3532,19 @@ not ask.
     #: the '@preamble' blocks of the last document parsed, joined
     preamble = ''
 
+    #: whether '@abstract' is lifted out, as it is in a document; set by
+    #: make_markdown()
+    lifts_abstract = False
+
+    #: the '@abstract' blocks of the last document parsed, joined, as
+    #: Markdown
+    abstract = ''
+
     def parse(self, text):
         text = normalize_newlines(strip_byte_order_mark(text))
         self.preamble, text = split_preamble(text)
+        if self.lifts_abstract:
+            self.abstract, text = split_abstract(text)
         return super().parse(strip_comments(text))
 
 
@@ -3613,8 +3656,10 @@ because link colours are a property of the document, not of the run.
                      'smart': as_bool(meta.get('smart'), True),
                      'metadata': meta,
                      'highlighter': highlighter_of(meta)})
-    return BeamerMarkdown(renderer=renderer,
-                          extensions=[markdown_extension()])
+    markdown = BeamerMarkdown(renderer=renderer,
+                              extensions=[markdown_extension()])
+    markdown.lifts_abstract = document
+    return markdown
 
 
 ###########################################
@@ -3655,6 +3700,12 @@ Converts the Markdown source `text' into a complete Beamer document.
         written = [str(piece)
                    for piece in as_list(meta.get('header-includes'))]
         meta['header-includes'] = '\n'.join(written + [markdown.preamble])
+    # '@abstract' is to 'abstract:' what '@preamble' is to the includes:
+    # the same place, after what the metadata said.
+    if markdown.abstract:
+        written = ([scalar_block(meta['abstract'])]
+                   if meta.get('abstract') else [])
+        meta['abstract'] = '\n\n'.join(written + [markdown.abstract])
     if opts.dump_ast:
         for child in ast.children:
             print(child, file=sys.stderr)
