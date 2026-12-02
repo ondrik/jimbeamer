@@ -990,12 +990,16 @@ Name the class in the metadata:
 documentclass: article     # or report, book, scrartcl, memoir, ...
 title: Symbolic Execution
 author: Lecture notes
-abstract: |
-  These notes follow the lecture on **symbolic execution**.
-
-  An abstract may have paragraphs.
 toc: true
 ---
+
+@abstract
+These notes follow the lecture on **symbolic execution**.
+
+An abstract may have paragraphs.
+@end abstract
+
+# Introduction
 ```
 
 Everything in [Writing a deck](#writing-a-deck) carries over — maths,
@@ -1013,30 +1017,23 @@ except what only makes sense on a slide:
 | a footnote is set again on a later slide | one footnote per document; a later reference is its mark |
 | `\pausex` | nothing |
 
-Three keys belong to documents only:
+Two keys belong to documents only:
 
 | Key | Default | What it does |
 |---|---|---|
 | `documentclass` | `beamer` | anything else is a document, with the template for one |
 | `top-level` | `chapter` or `section`, by class | what `#` opens: `part`, `chapter` or `section` |
-| `abstract` | empty | Markdown, paragraphs allowed; the class's `abstract` environment, or a quotation in a class without one |
 
-The abstract can be written in the body instead, which is easier for
-anything longer than a line:
-
-```markdown
-@abstract
-These notes follow the lecture on **symbolic execution**.
-
-A second paragraph.
-@end abstract
-```
-
-It is lifted out to its place after the title wherever it stands, as
-`@preamble` is to the preamble, and comes after an `abstract:` in the
-metadata if there is one as well. Unlike `@preamble`'s, its contents are
-Markdown. In a deck `@abstract` is left alone: it is beamer's own abstract
-environment, where it is written, like any other directive.
+**The abstract** is written in the body, as `@abstract ... @end abstract`,
+and is lifted out to its place after the title wherever it stands — as
+`@preamble` is to the preamble. Unlike `@preamble`'s, its contents are
+Markdown, paragraphs and all. It goes in the class's `abstract`
+environment, or in a quotation in a class without one, such as book.
+There is one abstract: a second `@abstract` is reported and left out. There
+is no `abstract:` key either: prose of
+any length is no metadata value, and one in the metadata is reported
+rather than read. In a deck `@abstract` is left alone: it is beamer's own
+abstract environment, where it is written, like any other directive.
 
 `title`, `author`, `date`, `titlepage` (now `\maketitle`), `toc` (now
 `\tableofcontents`), `fontsize`, `classoption`, `fontfamily`, the
