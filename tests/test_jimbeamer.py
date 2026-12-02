@@ -1705,6 +1705,8 @@ def test_a_sign_picks_the_highlight(render, source, expected):
     pytest.param('=+-=x==', id='mixed-signs'),
     pytest.param('=-+=x==', id='mixed-the-other-way'),
     pytest.param('a =++= b ==', id='spaced-level'),
+    pytest.param('a === b ==', id='spaced-plain-level'),
+    pytest.param('===x===', id='plain-level-closed-by-three'),
 ])
 def test_a_signed_highlight_leaves_other_equals_alone(render, source):
     body = render('# S\n\n%s\n' % source)
@@ -1730,6 +1732,9 @@ def test_a_signed_highlight_macro_can_be_chosen(convert, key, source,
     pytest.param('=--=x==', '\\hlrd{\\textbf{x}}', id='minus-two'),
     pytest.param('=---=*x*==', '\\hlrd{\\textbf{\\emph{x}}}',
                  id='minus-three'),
+    pytest.param('===x==', '\\hlbl{\\textbf{x}}', id='plain-two'),
+    pytest.param('====x==', '\\hlbl{\\textbf{x}}', id='plain-three'),
+    pytest.param('===a\nb==', '\\hlbl{\\textbf{a\nb}}', id='plain-wraps'),
 ])
 def test_the_second_level_adds_bold_and_saturates(render, source, expected):
     assert expected in render('# S\n\n%s\n' % source)
@@ -1785,9 +1790,18 @@ def test_highlight_levels(jimbeamer, value, expected):
 def test_the_default_levels_are_read_as_a_key_would_be(jimbeamer):
     levels = {sign: jimbeamer.highlight_levels(None, default)
               for sign, (_, default) in jimbeamer.HIGHLIGHTS.items()}
-    assert levels == {'': (('hlbl',),),
+    assert levels == {'': (('hlbl',), ('hlbl', 'textbf')),
                       '+': (('hlgr',), ('hlgr', 'textbf')),
                       '-': (('hlrd',), ('hlrd', 'textbf'))}
+
+
+def test_a_plain_level_leaves_the_lines_of_equals_alone(render):
+    """'===' is a slide block's opener and '=====' a setext underline;
+neither has text after it, so neither can open a highlight."""
+    body = render('# S\n\nText\n=====\n\n===\ntitle: Block\n---\n\n'
+                  '===x==\n')
+    assert '\\begin{frame}{Text}' in body
+    assert '\\begin{frame}{Block}\n\\hlbl{\\textbf{x}}' in body
 
 
 def test_highlight_does_not_eat_a_setext_heading(render):

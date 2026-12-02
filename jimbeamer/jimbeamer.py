@@ -336,12 +336,13 @@ SPAN_CLASS_RE = re.compile(r'\.([A-Za-z@][-\w@]*)')
 # and what is used when the key is absent, written the way the key would
 # be.  A table so that a third colour is one line, here and nowhere else.
 #
-# A signed one has levels, '=++=better==' and on, one per repeat of the
-# sign.  Commas separate the levels and spaces nest macros within one,
-# outermost first; the last level serves every level above it.  So a second
-# level of colour and bold is where '=+++=' and beyond saturate.
+# Each has levels, '=++=better==' and on, one per repeat of the sign; the
+# plain one's sign is '=' itself, so its second level is '===this=='.
+# Commas separate the levels and spaces nest macros within one, outermost
+# first; the last level serves every level above it.  So a second level of
+# colour and bold is where '=+++=' and '====' and beyond saturate.
 HIGHLIGHTS = {
-    '': ('highlight', 'hlbl'),
+    '': ('highlight', 'hlbl, hlbl textbf'),
     '+': ('highlight-plus', 'hlgr, hlgr textbf'),
     '-': ('highlight-minus', 'hlrd, hlrd textbf'),
 }
@@ -1536,32 +1537,36 @@ The sign between the opening '='s picks the entry in HIGHLIGHTS, and so the
 macro: `\\hlbl`, `\\hlgr` or `\\hlrd` unless the metadata names others.
 Repeating the sign raises the level, '=++=this==', which picks among the
 macros the metadata names for that sign; the signs may not be mixed.  The
+plain highlight's sign is '=', so '===this==' is its second level.  The
 closer is '==' whatever the opener was.  The delimiters may not sit
-against whitespace, as with '**', and a run of three or more '=' is left
-alone so that a setext heading underline is never mistaken for one.
+against whitespace, as with '**'; a setext underline or a slide block's
+'===' is a line of nothing but '=', so neither can open one.
 """
 
     # above emphasis, so that '==**x**==' nests the right way round; below
     # code spans and maths, so that '$a == b$' is left alone
     priority = 6
-    pattern = re.compile(r'(?<![=\\])=(?P<sign>\++|-*)=(?![=\s])'
+    pattern = re.compile(r'(?<![=\\])=(?P<sign>\++|-+|=*)=(?![=\s])'
                          r'(?P<text>(?:[^=]|=(?!=))+?)(?<!\s)==(?!=)')
     parse_children = True
     parse_group = 'text'
 
     def __init__(self, match):
         signs = match.group('sign')
-        self.sign = signs[:1]
-        self.level = max(len(signs), 1)
+        if signs[:1] in ('', '='):          # '==', '===', ...: plain
+            self.sign, self.level = '', len(signs) + 1
+        else:
+            self.sign, self.level = signs[0], len(signs)
 
 
 class Strikethrough(marko.inline.InlineElement):
     """Struck-out text, '~~like this~~', as in GitHub's Markdown.
 
-Becomes `\\sout`, from ulem.  The delimiters follow the highlight's rules:
-not against whitespace, and not a run of three, which is a fence.  Only the
-doubled form is read -- GFM also takes '~x~', but in a LaTeX deck a single
-'~' is a tie, and 'Fig.~1 and Table~2' would be struck out between them.
+Becomes `\\sout`, from ulem.  The delimiters may not sit against
+whitespace, as the highlight's may not, and a run of three is a fence.
+Only the doubled form is read -- GFM also takes '~x~', but in a LaTeX deck
+a single '~' is a tie, and 'Fig.~1 and Table~2' would be struck out between
+them.
 A tie inside is kept, so '~~Fig.~1~~' is one span.
 """
 
