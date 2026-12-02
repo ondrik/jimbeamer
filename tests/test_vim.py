@@ -104,6 +104,8 @@ a citation [\\[Clarke 81\\]]{.hlvio} inside a span
 
 =+=good== and =-=bad== but a =+= b
 
+=++=better== and =---=worse== but =+-=mixed==
+
 ~~struck out~~ but Fig.~1 is a tie
 
 a `code span`, ``one with a ` inside`` and one that `wraps over
@@ -247,6 +249,7 @@ def example(tmp_path_factory):
     pytest.param('==highlighted==', 'jimbeamerHighlight', id='highlight'),
     pytest.param('=+=good==', 'jimbeamerHighlight', id='highlight-plus'),
     pytest.param('=-=bad==', 'jimbeamerHighlight', id='highlight-minus'),
+    pytest.param('=++=better==', 'jimbeamerHighlight', id='a-level'),
     pytest.param('~~struck out~~', 'jimbeamerStrike', id='strikethrough'),
     pytest.param('[red]{.hlrd}', 'jimbeamerSpan', id='span'),
     pytest.param('![A caption]', 'jimbeamerImage', id='image'),
