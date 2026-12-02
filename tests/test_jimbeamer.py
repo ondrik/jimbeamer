@@ -2017,6 +2017,66 @@ def test_an_abstract_is_markdown_and_may_have_paragraphs(convert):
             '\\end{abstract}') in result
 
 
+def abstract_of(result):
+    """abstract_of(str) -> str: what the abstract environment holds."""
+    match = re.search(r'\\begin\{abstract\}\n(.*?)\\end\{abstract\}',
+                      result, re.S)
+    return match.group(1) if match else None
+
+
+def test_an_abstract_may_be_written_in_the_body(convert):
+    """'@abstract' is to 'abstract:' what '@preamble' is to the includes:
+lifted out to its place after the title, wherever it was written."""
+    result = convert('---\ndocumentclass: article\ntitle: T\n---\n\n'
+                     '# A\n\nbefore\n\n@abstract\nOne **bold**.\n'
+                     '% a comment\n\nTwo.\n@end abstract\n\nafter\n')
+    assert abstract_of(result) == 'One \\textbf{bold}.\n\nTwo.\n\n'
+    body = result.split('\\section{A}')[1]
+    assert 'One' not in body
+    assert 'before\n\nafter' in body
+    assert 'a comment' not in result
+    assert result.index('\\maketitle') < result.index('\\begin{abstract}')
+
+
+def test_an_abstract_block_follows_the_metadata_one(convert):
+    result = convert('---\ndocumentclass: article\nabstract: First.\n---\n'
+                     '\n@abstract\nSecond.\n@end\n\n# A\n')
+    assert abstract_of(result) == 'First.\n\nSecond.\n\n'
+
+
+def test_several_abstract_blocks_are_joined(convert):
+    result = convert('---\ndocumentclass: article\n---\n\n@abstract\nOne.\n'
+                     '@end abstract\n\n# A\n\n@abstract\nTwo.\n@end\n')
+    assert abstract_of(result) == 'One.\n\nTwo.\n\n'
+
+
+def test_a_fence_in_an_abstract_keeps_its_end(convert):
+    """Its contents are Markdown, so a listing quoting '@end' is still a
+listing, and does not close the block."""
+    result = convert('---\ndocumentclass: article\n---\n\n@abstract\n'
+                     '```\n@end abstract\n```\nAfter the listing.\n'
+                     '@end abstract\n\n# A\n')
+    abstract = abstract_of(result)
+    assert '@end abstract' in abstract
+    assert 'After the listing.' in abstract
+
+
+def test_an_unclosed_abstract_ends_at_a_heading(convert, capsys):
+    result = convert('---\ndocumentclass: article\n---\n\n@abstract\n'
+                     'Words.\n\n# A\n\ntext\n')
+    assert "'@abstract' was never closed" in capsys.readouterr().err
+    assert abstract_of(result) == 'Words.\n\n'
+    assert '\\section{A}\ntext' in result
+
+
+def test_in_a_deck_abstract_is_the_directive_it_was(convert):
+    """beamer has an abstract environment, and a deck's '@abstract' is
+that, where it is written."""
+    result = convert('# S\n\n@abstract\nWords.\n@end abstract\n')
+    assert ('\\begin{frame}{S}\n\\begin{abstract}\nWords.\n\n'
+            '\\end{abstract}') in result
+
+
 def test_an_abstract_means_nothing_to_a_deck(convert):
     assert 'abstract' not in without_comments(
         convert('---\nabstract: Words.\n---\n\n# A\n'))
@@ -4604,9 +4664,12 @@ columns, a theorem, \\pausex, a listing, a footnote, a link to a label."""
         documentclass: %s
         title: Notes
         author: Someone
-        abstract: An *abstract*.
         toc: true
         ---
+
+        @abstract
+        An *abstract*, in the body.
+        @end abstract
 
         # Introduction {#intro}
 
