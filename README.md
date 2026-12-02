@@ -241,7 +241,7 @@ toc:      true
 | `urlcolor` | `blue` | colour for `\href` and `\url` |
 | `linkcolor` | whatever `urlcolor` is | colour for internal `[text](#label)` links |
 | `smart` | `true` | turn `"` into typographic quotes |
-| `highlight` | `hlbl` | the macro `==this==` becomes |
+| `highlight` | `hlbl, hlbl textbf` | the macros `==this==` becomes, level by level |
 | `highlight-plus` | `hlgr, hlgr textbf` | the macros `=+=this==` becomes, level by level |
 | `highlight-minus` | `hlrd, hlrd textbf` | the macros `=-=this==` becomes, level by level |
 
@@ -809,8 +809,8 @@ second passes through, which LaTeX still typesets.
 **Highlighting.** `==like this==` becomes `\hlbl{like this}`; the macro is the
 `highlight` metadata key. It nests with emphasis either way round —
 `==**x**==` and `**==x==**` both work. As with `**`, the delimiters may not
-sit against whitespace, so `a == b` stays arithmetic, and a run of three or
-more `=` is left alone, so a setext underline is safe. It may run across a
+sit against whitespace, so `a == b` stays arithmetic, and a line of nothing
+but `=` is never one, so a setext underline is safe. It may run across a
 line break, as a bracketed span may.
 
 A sign between the opening `=`s picks another colour: `=+=good==` becomes
@@ -821,13 +821,17 @@ and the rules are the same.
 Repeating the sign raises the level: `=++=better==` is bold as well,
 `\hlgr{\textbf{better}}`, and so is everything above it — `=+++=` and on
 saturate there. Red is the same with `=--=`. The signs may not be mixed.
+The plain highlight's sign is `=` itself, so `===this==` is its bold level,
+`\hlbl{\textbf{this}}` — the same as `==**this**==`, one character
+shorter. A line of nothing but `=` (a setext underline, a slide block's
+`===`) has no text to hold, so neither is ever read as one.
 
 The key names the macros level by level: commas (or a YAML list) separate
 the levels, spaces nest macros within one, outermost first, and the last
 level serves every level above it. The defaults are written that way:
 
 ```yaml
-highlight-plus: hlgr, hlgr textbf     # the default
+highlight-plus: hlgr, hlgr textbf     # the default, and likewise the others
 highlight-minus: [hlrd, alert, alert textit]
 ```
 
