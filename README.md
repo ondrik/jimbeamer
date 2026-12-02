@@ -980,6 +980,62 @@ that key does *not* work — YAML keeps the last one and the rest vanish
 without a word, which is the argument for writing it in the deck.
 
 
+## Writing a document
+
+The same Markdown makes an article, a report or a book instead of a deck.
+Name the class in the metadata:
+
+```yaml
+---
+documentclass: article     # or report, book, scrartcl, memoir, ...
+title: Symbolic Execution
+author: Lecture notes
+abstract: |
+  These notes follow the lecture on **symbolic execution**.
+
+  An abstract may have paragraphs.
+toc: true
+---
+```
+
+Everything in [Writing a deck](#writing-a-deck) carries over — maths,
+listings, the `@` directives, `@if`, highlights, footnotes, raw LaTeX —
+except what only makes sense on a slide:
+
+| On a slide | In a document |
+|---|---|
+| `#`, `##` make frames, by the slide level | `#` is `\section` (`\chapter` in book, report, scrbook, scrreprt and memoir), `##` the level below, and so on down to `\subparagraph` |
+| `{#label}` labels the frame | `{#label}` is a `\label`, and `[text](#label)` a `\hyperref` to it |
+| `{.section}`, `{.part}` open a level and its separator slide | `{.part}`, `{.chapter}`, `{.section}`, ... name the level outright; `{.unnumbered}` makes it `\section*` |
+| `{.fragile}` and the other frame options | ignored |
+| a `===` slide block | reported, and left out |
+| `---` starts a slide | a horizontal rule |
+| a footnote is set again on a later slide | one footnote per document; a later reference is its mark |
+| `\pausex` | nothing |
+
+Three keys belong to documents only:
+
+| Key | Default | What it does |
+|---|---|---|
+| `documentclass` | `beamer` | anything else is a document, with the template for one |
+| `top-level` | `chapter` or `section`, by class | what `#` opens: `part`, `chapter` or `section` |
+| `abstract` | empty | Markdown, paragraphs allowed; the class's `abstract` environment, or a quotation in a class without one |
+
+`title`, `author`, `date`, `titlepage` (now `\maketitle`), `toc` (now
+`\tableofcontents`), `fontsize`, `classoption`, `fontfamily`, the
+highlight keys and `header-includes` mean what they mean for a deck; the
+footline's short forms, the themes, `aspectratio` and `section-titles` mean
+nothing here. `@if notes ... @end if` with `-V notes=true` is one way to
+keep a deck and its notes in one file.
+
+The template is `article.tex.tpl`, and it loads `beamerarticle`, beamer's
+own package for exactly this: `@columns`, `@block`, `@theorem`, `\alert`
+and the overlay commands work in an article. Columns are set one after the
+other rather than side by side, which is that package's choice for paper.
+`-t` replaces the template for a document as for a deck;
+`JIMBEAMER_TEMPLATE` only replaces the deck's.
+
+
 ## Everything is LaTeX, including your prose
 
 This is the one thing to internalize, and the source of most surprises:
@@ -1129,6 +1185,8 @@ into it is not self-contained. A template of your own must also load
 `highlight-minus` say otherwise), any macro your bracketed spans name, and
 `\xpause`/`\pausex` if the deck pauses. `graphicx`, `xcolor` and hyperref come
 from beamer itself. Copying `beamer.tex.tpl` and editing it is the safe start.
+A document's template, `article.tex.tpl`, takes the body as `$body`, which is
+the same text as `$slides`.
 Every metadata key is available under its own name, and every key the shipped
 template mentions is guaranteed to have a value, so nothing needs a
 conditional — which is just as well, because `string.Template` has none.

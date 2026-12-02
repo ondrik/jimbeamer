@@ -1854,6 +1854,232 @@ def test_render_link(render):
 
 
 ###########################################
+# Documents: 'documentclass: article', and headings as sections
+###########################################
+
+@pytest.fixture
+def render_document(jimbeamer, opts):
+    """Render a body as a document of the given class, no template."""
+    def run(text, documentclass='article', **meta):
+        meta['documentclass'] = documentclass
+        return jimbeamer.make_markdown(opts(), meta).convert(text)
+    return run
+
+
+@pytest.mark.parametrize('documentclass, expected', [
+    pytest.param('article', ['section', 'subsection', 'subsubsection',
+                             'paragraph', 'subparagraph', 'subparagraph'],
+                 id='article'),
+    pytest.param('book', ['chapter', 'section', 'subsection',
+                          'subsubsection', 'paragraph', 'subparagraph'],
+                 id='book'),
+    pytest.param('report', ['chapter', 'section', 'subsection',
+                            'subsubsection', 'paragraph', 'subparagraph'],
+                 id='report'),
+    pytest.param('scrartcl', ['section', 'subsection', 'subsubsection',
+                              'paragraph', 'subparagraph', 'subparagraph'],
+                 id='any-other-class'),
+])
+def test_a_heading_is_a_section_by_its_level(render_document,
+                                             documentclass, expected):
+    """The sixth level has nowhere further down to go, so it stays."""
+    body = render_document(''.join('%s H%d\n\n' % ('#' * level, level)
+                                   for level in range(1, 7)),
+                           documentclass)
+    assert re.findall(r'\\(\w+)\{H\d\}', body) == expected
+
+
+@pytest.mark.parametrize('top, expected', [
+    pytest.param('chapter', 'chapter', id='chapter'),
+    pytest.param('part', 'part', id='part'),
+    pytest.param('\\section', 'section', id='with-a-backslash'),
+])
+def test_top_level_says_where_the_headings_start(render_document, top,
+                                                 expected):
+    body = render_document('# H\n', 'memoir', **{'top-level': top})
+    assert body.startswith('\\%s{H}' % expected)
+
+
+def test_an_unknown_top_level_is_reported(render_document, capsys):
+    body = render_document('# H\n', 'book', **{'top-level': 'volume'})
+    assert "unknown top-level 'volume'" in capsys.readouterr().err
+    assert body.startswith('\\chapter{H}')
+
+
+@pytest.mark.parametrize('source, expected', [
+    pytest.param('# Intro {#intro}', '\\section{Intro}\\label{intro}',
+                 id='label'),
+    pytest.param('# Thanks {.unnumbered}', '\\section*{Thanks}',
+                 id='unnumbered'),
+    pytest.param('# Appendix {.part}', '\\part{Appendix}', id='a-class'),
+    pytest.param('## Proofs {.chapter #proofs .unnumbered}',
+                 '\\chapter*{Proofs}\\label{proofs}', id='all-three'),
+    pytest.param('# Code {.fragile}', '\\section{Code}',
+                 id='a-frame-option-is-ignored'),
+    pytest.param('# Ends in \\hlbl{Foo}', '\\section{Ends in \\hlbl{Foo}}',
+                 id='not-an-attribute-list'),
+])
+def test_a_heading_takes_its_attributes(render_document, source, expected):
+    assert render_document(source + '\n').startswith(expected)
+
+
+def test_a_document_has_no_frames(render_document):
+    body = render_document('# A\n\ntext\n\n# B\n\nmore\n\n---\n\nafter\n',
+                           slide_level=2)
+    assert 'frame' not in body
+    assert '\\section{A}\ntext\n\n\\section{B}' in body
+    assert '\\hrule' in body            # a break is a rule, not a slide
+
+
+def test_a_link_to_a_label_is_a_hyperref(render_document):
+    body = render_document('# A {#a}\n\nSee [above](#a).\n')
+    assert '\\hyperref[a]{' in body
+    assert '\\hyperlink' not in body
+
+
+def test_a_footnote_is_one_per_document(render_document):
+    """No frames, so nothing to set it again for: later it is a mark."""
+    body = render_document('# A\n\nx[^n]\n\n# B\n\ny[^n]\n\n[^n]: Note.\n')
+    assert '\\footnote{\\label{jbfn:1}Note.}' in body
+    assert 'y\\footnotemark[\\getrefnumber{jbfn:1}]' in body
+    assert '[frame]' not in body
+
+
+def test_a_slide_block_in_a_document_is_reported(render_document, capsys):
+    body = render_document('# A\n\n===\ntitle: S\n---\n\nafter\n')
+    assert 'slide block means nothing in a document' in \
+        capsys.readouterr().err
+    assert 'title' not in body
+    assert 'after' in body
+
+
+def test_conditionals_work_in_a_document(convert):
+    source = ('---\ndocumentclass: article\n---\n\n# A\n\n@if notes\n'
+              'only in the notes\n@end if\n')
+    assert 'only in the notes' in convert(source,
+                                          variable={'notes': 'true'})
+    assert 'only in the notes' not in convert(source)
+
+
+def test_a_document_gets_the_document_template(convert):
+    result = convert('---\ndocumentclass: article\n---\n\n# A\n')
+    assert '\\documentclass[]{article}' in result
+    assert '\\usepackage{beamerarticle}' in result
+    assert '\\section{A}' in result
+
+
+def test_a_template_given_with_t_is_kept_for_a_document(jimbeamer, opts):
+    result = jimbeamer.convert('---\ndocumentclass: article\n---\n\n# A\n',
+                               'MINE $body', opts(template_given=True))
+    assert result.startswith('MINE \\section{A}')
+
+
+def test_the_environment_variable_does_not_reach_a_document(
+        parse_args, tmp_path, monkeypatch, jimbeamer):
+    """$JIMBEAMER_TEMPLATE is a deck's default; a deck's template under an
+article would fail at the first \\usetheme."""
+    mine = tmp_path / 'mine.tpl'
+    mine.write_text('DECK TEMPLATE $slides', encoding='utf-8')
+    monkeypatch.setenv(jimbeamer.TEMPLATE_ENV_VAR, str(mine))
+    source = tmp_path / 'doc.md'
+    source.write_text('---\ndocumentclass: article\n---\n\n# A\n',
+                      encoding='utf-8')
+    args = parse_args([str(source)])
+    result = jimbeamer.convert(args.file.read(), args.template.read(), args)
+    assert 'DECK TEMPLATE' not in result
+    assert '\\usepackage{beamerarticle}' in result
+
+
+@pytest.mark.parametrize('meta, present, absent', [
+    pytest.param('title: T\n', ['\\maketitle'], ['\\frame{\\titlepage}'],
+                 id='title'),
+    pytest.param('', [], ['\\maketitle'], id='no-title'),
+    pytest.param('title: T\ntitlepage: false\n', [], ['\\maketitle'],
+                 id='titlepage-off'),
+    pytest.param('toc: true\n', ['\\tableofcontents'], ['frametitle'],
+                 id='toc'),
+    pytest.param('fontsize: 11pt\naspectratio: 169\n',
+                 ['\\documentclass[11pt]{article}'], ['aspectratio'],
+                 id='class-options'),
+])
+def test_a_documents_computed_blocks(convert, meta, present, absent):
+    result = convert('---\ndocumentclass: article\n%s---\n\n# A\n' % meta)
+    for text in present:
+        assert text in result
+    for text in absent:
+        assert text not in without_comments(result)
+
+
+def test_an_abstract_is_markdown_and_may_have_paragraphs(convert):
+    result = convert('---\ndocumentclass: article\nabstract: |\n'
+                     '  One **bold**.\n\n  Two.\n---\n\n# A\n')
+    assert ('\\begin{abstract}\nOne \\textbf{bold}.\n\nTwo.\n\n'
+            '\\end{abstract}') in result
+
+
+def test_an_abstract_means_nothing_to_a_deck(convert):
+    assert 'abstract' not in without_comments(
+        convert('---\nabstract: Words.\n---\n\n# A\n'))
+
+
+def test_a_deck_is_untouched_by_all_this(convert):
+    result = convert('---\ntitle: T\ntoc: true\n---\n\n# A\n')
+    assert '\\documentclass[dvipsnames]{beamer}' in result
+    assert '\\frame{\\titlepage}' in result
+    assert '\\begin{frame}{A}' in result
+
+
+@pytest.mark.parametrize('meta', [
+    pytest.param({}, id='no-metadata'),
+    pytest.param({'documentclass': 'book', 'title': 'T', 'toc': True},
+                 id='some'),
+])
+def test_the_document_template_is_fully_substituted(jimbeamer,
+                                                    article_template, meta):
+    filled = string.Template(article_template).safe_substitute(
+        jimbeamer.build_variables(meta, '', True))
+    assert re.findall(r'\$[A-Za-z_]\w*', filled) == []
+
+
+def macros_defined(latex):
+    """macros_defined(str) -> set: what \\newcommand and kin define."""
+    return set(re.findall(r'\\(?:new|provide)command\{?\\(\w+)',
+                          without_comments(latex)))
+
+
+def test_the_two_templates_define_the_same_macros(template,
+                                                  article_template):
+    """The body is the same LaTeX in either, so what the renderer emits
+has to be defined in both -- this is what catches a macro added to one."""
+    only_on_slides = {'jbprojected', 'backupbegin', 'backupend'}
+    assert macros_defined(template) - only_on_slides == \
+        macros_defined(article_template)
+
+
+@pytest.mark.parametrize('setting', [
+    '\\IfFileExists{ulem.sty}', '\\usepackage{listings}', 'upquote=true',
+    'breaklines=true', '$linkstyle', '$minted', '$headerincludes',
+])
+def test_the_document_template_sets_up_what_the_deck_one_does(
+        template, article_template, setting):
+    assert setting in without_comments(template)
+    assert setting in without_comments(article_template)
+
+
+def test_every_shipped_template_is_package_data(jimbeamer):
+    """Left out of package-data, a template is missing from the wheel and
+the command fails only once installed."""
+    with open(os.path.join(conftest.ROOT, 'pyproject.toml'),
+              encoding='utf-8') as handle:
+        pyproject = handle.read()
+    shipped = [name for name in os.listdir(conftest.PACKAGE)
+               if name.endswith('.tpl')]
+    assert sorted(shipped) == ['article.tex.tpl', 'beamer.tex.tpl']
+    for name in shipped:
+        assert '"%s"' % name in pyproject
+
+
+###########################################
 # Footnotes
 ###########################################
 
@@ -4366,6 +4592,53 @@ def test_the_deck_compiles(tmp_path, script, deck, deck_path):
     assert errors == [], '\n'.join(errors)
     assert (tmp_path / 'deck.pdf').exists()
     assert re.search(r'Output written .* \((\d+) pages', log)
+
+
+@pdflatex_needed
+@pytest.mark.parametrize('documentclass', ['article', 'book'])
+def test_a_document_compiles(tmp_path, script, documentclass):
+    """Everything a deck may hold, in a document, through beamerarticle:
+columns, a theorem, \\pausex, a listing, a footnote, a link to a label."""
+    done, log = compile_latex(tmp_path, doc("""
+        ---
+        documentclass: %s
+        title: Notes
+        author: Someone
+        abstract: An *abstract*.
+        toc: true
+        ---
+
+        # Introduction {#intro}
+
+        Text[^n], ==highlighted==, =+=good==, ~~struck~~, $x^2$, and
+        [a link back](#intro).
+
+        [^n]: A footnote.
+
+        ## Details {.unnumbered}
+
+        @theorem Soundness
+        Every path is feasible.
+        @end
+
+        \\pausex
+
+        @columns
+        @column 0.5
+        * left[^n]
+        @column 0.5
+        * right
+        @end columns
+
+        ```C
+        if (x > 0) { y = 1; }
+        ```
+
+        ![A figure](f.png){width=0.3}
+    """ % documentclass), script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
+    assert (tmp_path / 'deck.pdf').exists()
 
 
 @pdflatex_needed

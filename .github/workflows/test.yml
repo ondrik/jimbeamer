@@ -153,3 +153,8 @@ jobs:
           printf -- '---\ntitle: T\n---\n\n# S\n\n* a bullet\n' > deck.md
           /tmp/clean/bin/jimbeamer deck.md -o deck.tex
           grep -q 'begin{frame}{S}' deck.tex
+          # and so has the document template, which nothing above reads
+          printf -- '---\ndocumentclass: article\n---\n\n# S\n' > doc.md
+          /tmp/clean/bin/jimbeamer doc.md -o doc.tex
+          grep -q 'section{S}' doc.tex
+          grep -q 'beamerarticle' doc.tex

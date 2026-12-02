@@ -30,6 +30,7 @@ and is nobody's dependency to declare.
 | `jimbeamer/__main__.py` | what `python -m jimbeamer` runs, so the suite can exercise the command without installing it |
 | `jimbeamer/_version.py` | the version, alone so the build backend can read it without importing the converter — and what a release tag is checked against |
 | `jimbeamer/beamer.tex.tpl` | the Beamer preamble, external on purpose, and shipped as package data |
+| `jimbeamer/article.tex.tpl` | the preamble for a document, `documentclass: article` and kin; defines the same macros, which a test holds it to |
 | `pyproject.toml` | the package: dependencies, the console script, the metadata |
 | `MANIFEST.in` | what the sdist carries beyond setuptools' defaults, which took half the suite and left `conftest.py` |
 | `.github/workflows/` | `test.yml` on a push to `master` and on pull requests, `release.yml` on a tag |
@@ -78,6 +79,8 @@ near the top of `jimbeamer`:
 | `LATEX_ESCAPES`, `URL_ESCAPES` | the two escape tables |
 | `TEMPLATE_DEFAULTS`, `FLAG_VARIABLES` | what every template variable falls back to |
 | `SLIDE_METADATA_KEYS` | what a slide's own `---` block understands |
+| `DOCUMENT_SECTIONING`, `CHAPTER_CLASSES` | what a heading becomes in a document, counted down from `\chapter` or `\section` |
+| `ABSTRACT` | a document's abstract, with a stand-in for a class that has no environment for one |
 | `MARKDOWN_METADATA` | which metadata values are parsed as Markdown |
 
 The sugar tables buy convenience only — an unregistered environment still
@@ -133,6 +136,15 @@ landed on whichever `@end` came next: a correct line blamed for a typo
 above it. The open names live on the parser's context (`open_directives()`),
 beside where marko keeps its own list state. A bare `@end` names nothing, so
 there is nothing to check and it is never reported.
+
+**A document is a deck with different headings.** `documentclass:`
+anything but `beamer` swaps in `DocumentRenderer`, a subclass that
+overrides only what frames decide -- `render_document`, `render_heading`,
+internal links, and where a footnote goes -- and `article.tex.tpl`, which
+loads `beamerarticle` so that what a deck may contain (columns, blocks,
+theorems, overlays) still means something on paper. The body is otherwise
+the same LaTeX, which is why the two templates must define the same
+macros. `$JIMBEAMER_TEMPLATE` is the deck's default only; `-t` is for both.
 
 **`@preamble` is not a directive.** It is taken out of the source in
 `BeamerMarkdown.parse()`, beside `strip_comments()` and for the same reason:
