@@ -32,6 +32,10 @@ from jimbeamer._version import VERSION
 PROG = 'jimbeamer'
 
 DEFAULT_TEMPLATE = 'beamer.tex.tpl'
+# The template for a document rather than a deck, 'documentclass: article'.
+# $JIMBEAMER_TEMPLATE replaces only the deck's, since a deck's template
+# under an article would fail on the first \usetheme.
+DOCUMENT_TEMPLATE = 'article.tex.tpl'
 TEMPLATE_ENV_VAR = 'JIMBEAMER_TEMPLATE'
 
 # string.Template has no conditionals, so a variable the template mentions
@@ -70,6 +74,8 @@ TEMPLATE_DEFAULTS = {
     'handout': '',
     'linkstyle': LINK_STYLES['underline'],
     'minted': '',
+    'documentclass': 'beamer',
+    'abstract': '',
 }
 
 # Template variables whose value is a block of LaTeX computed from a
@@ -77,7 +83,7 @@ TEMPLATE_DEFAULTS = {
 # block: '-V toc=false' means no table of contents, not the word 'false'
 # printed where one would have been.
 FLAG_VARIABLES = ('titlepage', 'sectionpages', 'toc', 'handout',
-                  'linkstyle', 'minted')
+                  'linkstyle', 'minted', 'abstract')
 
 # The separator slide hooked onto each sectioning level when 'section-titles'
 # is on.  [plain,noframenumbering] is what a divider wants: no headline or
@@ -132,6 +138,29 @@ LATEX_SPECIALS = set('#$%&_{}')
 # Classes recognized in a frame's attribute list, '# Title {.fragile}'.
 FRAME_OPTIONS = ('fragile', 'plain', 'allowframebreaks', 'shrink', 'squeeze',
                  'noframenumbering', 't', 'b', 'c')
+
+# A document's abstract, in the class's own environment where it has one
+# and in a quotation where it does not; the text goes in twice, and LaTeX
+# typesets one of them.
+ABSTRACT = '''\\ifcsname abstract\\endcsname
+\\begin{abstract}
+%s\\end{abstract}
+\\else
+\\begin{quotation}
+\\noindent\\textbf{Abstract.}\\par
+%s\\end{quotation}
+\\fi'''
+
+# The sectioning commands of a document, from the top.  A heading's level
+# counts down from where the class starts -- '#' is a \chapter in a book and
+# a \section in an article -- and a class on it, '{.part}', names one
+# outright, as '{.section}' does on a slide.
+DOCUMENT_SECTIONING = ('part', 'chapter', 'section', 'subsection',
+                       'subsubsection', 'paragraph', 'subparagraph')
+
+# The classes whose '#' is a \chapter.  Any other starts at \section, and
+# 'top-level: chapter' says otherwise for a class not listed here.
+CHAPTER_CLASSES = ('book', 'report', 'scrbook', 'scrreprt', 'memoir')
 
 # Classes that make a heading open a sectioning level and produce a separator
 # slide for it: '# Part II {.section}'.  Beamer has a page template for each,
@@ -644,6 +673,40 @@ if set, otherwise the one shipped next to this script.
     # Package data: installed, this module lives in site-packages and the
     # command in bin/, so there is no script to sit beside any more.
     return str(importlib.resources.files(__package__) / DEFAULT_TEMPLATE)
+
+
+###########################################
+def document_class(meta):
+    """document_class(dict) -> str
+
+The LaTeX class the metadata asks for, 'beamer' unless it says otherwise.
+Anything else is a document: headings become sections, not frames.
+"""
+    return scalar(meta.get('documentclass') or 'beamer') or 'beamer'
+
+
+###########################################
+def top_level(meta):
+    """top_level(dict) -> str
+
+The sectioning command a '#' opens in a document: what 'top-level' names,
+or \\chapter for a class that has chapters and \\section for any other.
+"""
+    asked = scalar(meta.get('top-level') or '').strip().lstrip('\\')
+    if asked in DOCUMENT_SECTIONING:
+        return asked
+    if asked:
+        print("%s: warning: unknown top-level '%s'; known: %s"
+              % (PROG, asked, ', '.join(DOCUMENT_SECTIONING[:3])),
+              file=sys.stderr)
+    return 'chapter' if document_class(meta) in CHAPTER_CLASSES else 'section'
+
+
+###########################################
+def read_shipped(name):
+    """read_shipped(str) -> str: a template shipped with the package."""
+    return (importlib.resources.files(__package__) / name).read_text(
+        encoding='utf-8')
 
 
 ###########################################
@@ -1244,8 +1307,8 @@ rather than taken as a non-empty and therefore true string.
 
 
 ###########################################
-def build_variables(meta, slides):
-    """build_variables(dict, str) -> dict
+def build_variables(meta, slides, document=False):
+    """build_variables(dict, str, bool) -> dict
 
 Turns the document metadata into the substitution mapping for the template.
 
@@ -1253,6 +1316,10 @@ Every variable the shipped template mentions is guaranteed to be present, so
 that no '$name' can leak into the LaTeX output.  Metadata keys are passed
 through as they are, which lets a custom template use anything from the
 metadata block.
+
+`document' says the body is a document's rather than a deck's, which
+changes what the computed blocks are: \\maketitle rather than a title frame,
+and so on.
 """
     variables = dict(TEMPLATE_DEFAULTS)
 
@@ -1271,10 +1338,12 @@ metadata block.
 
     # Options for \documentclass, as one string: an empty one would leave a
     # stray comma behind, which LaTeX complains about.
-    options = ['dvipsnames']
+    # A document's template asks xcolor for dvipsnames itself, and an
+    # article has no aspect ratio to set.
+    options = [] if document else ['dvipsnames']
     if meta.get('fontsize'):
         options.append(str(meta['fontsize']))
-    if meta.get('aspectratio'):
+    if meta.get('aspectratio') and not document:
         options.append('aspectratio=%s' % meta['aspectratio'])
     options.extend(str(option) for option in as_list(meta.get('classoption')))
     variables['classoptions'] = ','.join(options)
@@ -1298,13 +1367,14 @@ metadata block.
     # has no conditionals, so the choice is made here and the variable is
     # either the frame or nothing at all.
     if as_bool(meta.get('titlepage'), bool(variables['title'])):
-        variables['titlepage'] = '\\frame{\\titlepage}'
+        variables['titlepage'] = ('\\maketitle' if document
+                                  else '\\frame{\\titlepage}')
     else:
         variables['titlepage'] = ''
 
     # A separator slide for every section, on by default as in pandoc: a deck
     # with no sections registers hooks that never fire, so it costs nothing.
-    if as_bool(meta.get('section-titles'), True):
+    if as_bool(meta.get('section-titles'), True) and not document:
         variables['sectionpages'] = SECTION_PAGE_HOOKS
     else:
         variables['sectionpages'] = ''
@@ -1320,7 +1390,9 @@ metadata block.
 
     # A table of contents, off by default -- it is only worth a slide once
     # the deck has sections to list.
-    if as_bool(meta.get('toc'), False):
+    if as_bool(meta.get('toc'), False) and document:
+        variables['toc'] = '\\tableofcontents'
+    elif as_bool(meta.get('toc'), False):
         # 'toc-title' cannot be a template variable of its own: the hyphen is
         # not an identifier, so string.Template could never reach it.
         variables['toc'] = ('\\begin{frame}\n\\frametitle{%s}\n'
@@ -1345,7 +1417,10 @@ metadata block.
     variables['minted'] = (MINTED_PREAMBLE
                            if highlighter_of(meta) == 'minted' else '')
 
-    variables['slides'] = slides
+    variables['documentclass'] = document_class(meta)
+    # 'body' is the name a document's template knows it by; a deck's says
+    # 'slides', and every custom template written so far says that too
+    variables['slides'] = variables['body'] = slides
     return variables
 
 
@@ -2055,6 +2130,19 @@ may itself be a list.  `default', read the same way, when it names none.
 
 
 ###########################################
+def scalar_block(value):
+    """scalar_block(object) -> str
+
+A metadata value as Markdown source, keeping its line breaks: a list is
+its items as paragraphs.  scalar() flattens to one line, which would run
+an abstract's paragraphs together.
+"""
+    if isinstance(value, (list, tuple)):
+        return '\n\n'.join(str(item) for item in value)
+    return str(value)
+
+
+###########################################
 def scalar(value):
     """scalar(object) -> str
 
@@ -2675,8 +2763,13 @@ happens inside `inline code', where the text is meant to be literal.
     # document structure
     ####################
 
-    def render_document(self, element):
-        self._previous = ''             # marko reuses the renderer instance
+    def begin_document(self, element):
+        """begin_document(Document) -> None
+
+Resets what rendering one document leaves behind, since marko reuses the
+renderer instance, and reports what the whole tree shows to be wrong.
+"""
+        self._previous = ''
         self._itemsep = None
         self._list_depth = 0
         self._enum_depth = 0
@@ -2684,6 +2777,9 @@ happens inside `inline code', where the text is meant to be literal.
         self._footnote_count = 0
         self._in_title = 0
         self.check_footnotes_are_used(element)
+
+    def render_document(self, element):
+        self.begin_document(element)
         parts = []
         for kind, heading, nodes, meta in self.split_slides(element.children):
             if kind == 'section':
@@ -2868,7 +2964,8 @@ definition nothing names anywhere is a mistake.
     def render_footnote_ref(self, element):
         if self._in_title:
             print("%s: warning: footnote '[^%s]' in a heading is left out:"
-                  ' beamer cannot set one in a frame title or a section'
+                  ' beamer cannot set one in a frame title, and a'
+                  " section's would be repeated in the table of contents"
                   % (PROG, element.label), file=sys.stderr)
             return ''
         number = self._footnotes.get(element.label)
@@ -3409,6 +3506,81 @@ not ask.
 
 
 ###########################################
+class DocumentRenderer(BeamerRenderer):
+    """Renders a document rather than a deck: 'documentclass: article'.
+
+Everything but the headings is the deck's renderer unchanged, which is the
+point -- the body is the same LaTeX, and beamerarticle in the template makes
+the beamer environments a deck may use work in an article.  A heading is a
+sectioning command, by its level counted down from the top one; there are
+no frames, so no slide level, and a footnote is one per document.
+"""
+
+    footnote_command = '\\footnote'
+
+    #: the sectioning command '#' opens; set by make_markdown()
+    top_level = 'section'
+
+    def render_document(self, element):
+        self.begin_document(element)
+        return ''.join(self.render(child) for child in element.children)
+
+    def render_heading(self, element):
+        title, command, label, starred = document_heading_attributes(
+            self.render_title(element))
+        if command is None:
+            first = DOCUMENT_SECTIONING.index(self.top_level)
+            depth = min(first + element.level - 1,
+                        len(DOCUMENT_SECTIONING) - 1)
+            command = DOCUMENT_SECTIONING[depth]
+        return '\\%s%s{%s}%s\n' % (command, '*' if starred else '', title,
+                                    '\\label{%s}' % label if label else '')
+
+    def render_slide_metadata(self, element):
+        print('%s: warning: a slide block means nothing in a document, and'
+              ' is left out' % PROG, file=sys.stderr)
+        return ''
+
+    def render_link(self, element):
+        if element.dest.startswith('#'):
+            # '{#intro}' on a heading is a \label here, not a frame's label,
+            # and \hyperref is what reaches one of those
+            return '\\hyperref[%s]{%s}' % (
+                element.dest[1:],
+                self.marked(self.render_children(element), self.link_color))
+        return super().render_link(element)
+
+
+###########################################
+def document_heading_attributes(title):
+    """document_heading_attributes(str) -> (str, str, str, bool)
+
+Splits a trailing attribute list off a document's heading, returning the
+title, the sectioning command a class names (or None), the label, and
+whether it is unnumbered:
+
+    'Proofs {#proofs .unnumbered}'  ->  ('Proofs', None, 'proofs', True)
+
+What only a slide understands, '{.fragile}' and the rest, is accepted and
+ignored, so a heading moved over from a deck keeps working.
+"""
+    match = HEADING_ATTRS_RE.search(title)
+    if not match:
+        return title, None, None, False
+
+    command, label, starred = None, None, False
+    for token in match.group(1).split():
+        if token.startswith('.') and token[1:] in DOCUMENT_SECTIONING:
+            command = token[1:]
+        elif token == '.unnumbered':
+            starred = True
+        elif token.startswith('#'):
+            label = token[1:]
+
+    return title[:match.start()].rstrip(), command, label, starred
+
+
+###########################################
 def make_markdown(opts, meta=None):
     """make_markdown(argparse.Namespace, dict) -> marko.Markdown
 
@@ -3426,8 +3598,11 @@ because link colours are a property of the document, not of the run.
     else:
         url_color = link_color = ''
 
-    renderer = type('_BeamerRenderer', (BeamerRenderer,),
+    document = document_class(meta) != 'beamer'
+    renderer = type('_BeamerRenderer',
+                    (DocumentRenderer if document else BeamerRenderer,),
                     {'slide_level': opts.slide_level,
+                     'top_level': top_level(meta) if document else 'section',
                      'escapechar': opts.escapechar,
                      'url_color': url_color,
                      'link_color': link_color,
@@ -3463,6 +3638,12 @@ Converts the Markdown source `text' into a complete Beamer document.
     # that '-V title=...' also reaches the short title in the footline.
     meta.update(opts.variable)
 
+    # A document gets the shipped document template, unless -t chose one;
+    # $JIMBEAMER_TEMPLATE is the deck's default and stays out of it.
+    document = document_class(meta) != 'beamer'
+    if document and not getattr(opts, 'template_given', False):
+        template = read_shipped(DOCUMENT_TEMPLATE)
+
     markdown = make_markdown(opts, meta)
     ast = markdown.parse(body)
 
@@ -3483,7 +3664,16 @@ Converts the Markdown source `text' into a complete Beamer document.
     # and not to whatever the title happened to end with.
     render_metadata(markdown, meta)
 
-    variables = build_variables(meta, slides)
+    variables = build_variables(meta, slides, document)
+
+    # An abstract is prose of any length, paragraphs and all, so it is
+    # rendered as a document of its own rather than as a one-line value.
+    # Not every class has the environment -- book has none, and failed the
+    # build on it -- so LaTeX is asked, and a quotation stands in.
+    if document and meta.get('abstract'):
+        abstract = markdown.render(markdown.parse(scalar_block(
+            meta['abstract'])))
+        variables['abstract'] = ABSTRACT % (abstract, abstract)
 
     # -V can also set a template variable that is not metadata at all.  The
     # ones computed from a metadata flag are excluded: -V reached those
@@ -3578,6 +3768,9 @@ def parse_args(argv=None):
     args.output_path = None if args.output == '-' else args.output
     args.output = open_output(parser, args.output, sys.stdout)
 
+    # Whether -t chose the template: a document then uses it, where it would
+    # otherwise get the shipped document template instead of this default.
+    args.template_given = args.template is not None
     if args.template is None:
         args.template = open_file(parser, find_template(), 'r',
                                   what='default template')

@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, 'jimbeamer')
 SCRIPT = os.path.join(PACKAGE, 'jimbeamer.py')
 TEMPLATE = os.path.join(PACKAGE, 'beamer.tex.tpl')
+ARTICLE_TEMPLATE = os.path.join(PACKAGE, 'article.tex.tpl')
 
 # Read rather than imported: the packaging tests want it before marko is
 # necessarily installed, and a release tag is checked against it.
@@ -209,6 +210,12 @@ def template_path():
 def template():
     """The default Beamer template."""
     return _read(TEMPLATE)
+
+
+@pytest.fixture(scope='session')
+def article_template():
+    """The template a document gets, 'documentclass: article'."""
+    return _read(ARTICLE_TEMPLATE)
 
 
 @pytest.fixture(scope='session')

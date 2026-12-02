@@ -68,7 +68,7 @@ packages = ["jimbeamer"]
 # site-packages and the command in bin/, so there is no script for it to sit
 # beside any more.
 [tool.setuptools.package-data]
-jimbeamer = ["beamer.tex.tpl"]
+jimbeamer = ["beamer.tex.tpl", "article.tex.tpl"]
 
 # Read without importing the converter, which would want marko first.
 [tool.setuptools.dynamic]
