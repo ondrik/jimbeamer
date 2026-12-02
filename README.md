@@ -242,6 +242,8 @@ toc:      true
 | `linkcolor` | whatever `urlcolor` is | colour for internal `[text](#label)` links |
 | `smart` | `true` | turn `"` into typographic quotes |
 | `highlight` | `hlbl` | the macro `==this==` becomes |
+| `highlight-plus` | `hlgr` | the macro `=+=this==` becomes |
+| `highlight-minus` | `hlrd` | the macro `=-=this==` becomes |
 
 A few things worth knowing about that table:
 
@@ -811,6 +813,11 @@ sit against whitespace, so `a == b` stays arithmetic, and a run of three or
 more `=` is left alone, so a setext underline is safe. It may run across a
 line break, as a bracketed span may.
 
+A sign between the opening `=`s picks another colour: `=+=good==` becomes
+`\hlgr{good}` and `=-=bad==` becomes `\hlrd{bad}`, named by the
+`highlight-plus` and `highlight-minus` keys. The closer is `==` either way,
+and the rules are the same.
+
 **Strikethrough.** `~~like this~~` becomes `\sout{like this}`, from `ulem`,
 which breaks across a line; the delimiters follow the highlight's rules. Only
 the doubled form is read: a single `~` is a tie in LaTeX, and
@@ -1074,8 +1081,9 @@ Point at your own with `-t`, or with `JIMBEAMER_TEMPLATE`; `-t` wins.
 The only variable a template must have is `$slides` — but the LaTeX that goes
 into it is not self-contained. A template of your own must also load
 `listings` (every code block is an `lstlisting`) and define `\tightlist`
-(emitted at the top of every tight list), the highlight macro (`\hlbl` unless
-`highlight` says otherwise), any macro your bracketed spans name, and
+(emitted at the top of every tight list), the three highlight macros
+(`\hlbl`, `\hlgr` and `\hlrd` unless `highlight`, `highlight-plus` and
+`highlight-minus` say otherwise), any macro your bracketed spans name, and
 `\xpause`/`\pausex` if the deck pauses. `graphicx`, `xcolor` and hyperref come
 from beamer itself. Copying `beamer.tex.tpl` and editing it is the safe start.
 Every metadata key is available under its own name, and every key the shipped
@@ -1100,7 +1108,7 @@ anything parses the document; an HTML comment is dropped too, but being a
 block it splits a list it sits inside. It loads on top of the stock Markdown
 syntax, so lists, emphasis and code fences keep working, and adds what this
 format puts on top: the two kinds of metadata block, the `@` directives, the
-`{...}` attribute list, all four maths spellings, `==highlight==`,
+`{...}` attribute list, all four maths spellings, `==highlight==` and its `=+=` and `=-=`,
 `[text]{.class}`, `\pausex`, and the raw LaTeX that passthrough makes ordinary
 rather than exceptional — a `\begin{...}` environment is taken verbatim here,
 and is coloured as the content it is.

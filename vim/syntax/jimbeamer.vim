@@ -222,12 +222,13 @@ syn region jimbeamerMathParen start=/\\(/ end=/\\)/ oneline keepend
 " Inline: the spans jimbeamer adds
 " ---------------------------------------------------------------------------
 
-" ==like this== becomes the highlight macro.  Three or more '=' are left
-" alone, which is what keeps a setext underline safe.
+" ==like this== becomes the highlight macro, and =+=this== and =-=this==
+" the green and the red one.  Three or more '=' are left alone, which is
+" what keeps a setext underline safe.
 " The contents may cross a line break, since prose is wrapped.
 syn match jimbeamerHighlight
-      \ /\%(=\)\@<!==[^= \t]\_[^=]\{-}[^= \t]==\%(=\)\@!/
-syn match jimbeamerHighlight /\%(=\)\@<!==[^= \t]==\%(=\)\@!/
+      \ /\%(=\)\@<!=[-+]\==[^= \t]\_[^=]\{-}[^= \t]==\%(=\)\@!/
+syn match jimbeamerHighlight /\%(=\)\@<!=[-+]\==[^= \t]==\%(=\)\@!/
 
 " ~~like this~~ is struck out, by the same rules; a single '~' is a tie, and
 " a tie inside is allowed.

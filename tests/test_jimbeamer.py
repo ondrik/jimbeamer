@@ -1524,6 +1524,7 @@ def test_render_inline_code_is_escaped(render):
     pytest.param('\\[x\\]', 'latex-display-maths'),
     pytest.param('![alt](f.png)', 'an-image'),
     pytest.param('==hi==', 'a-highlight'),
+    pytest.param('=+=hi==', 'a-green-highlight'),
     pytest.param('~~gone~~', 'a-strikethrough'),
     pytest.param('[t]{.hlrd}', 'a-span'),
 ])
@@ -1677,6 +1678,46 @@ def test_highlight_composes(render, expected, source):
 ])
 def test_highlight_leaves_other_equals_alone(render, source):
     assert '\\hlbl' not in render('# S\n\n%s\n' % source)
+
+
+@pytest.mark.parametrize('source, expected', [
+    pytest.param('=+=good==', '\\hlgr{good}', id='plus'),
+    pytest.param('=-=bad==', '\\hlrd{bad}', id='minus'),
+    pytest.param('=+=**x**==', '\\hlgr{\\textbf{x}}', id='bold-inside'),
+    pytest.param('**=-=x==**', '\\textbf{\\hlrd{x}}', id='bold-outside'),
+    pytest.param('=+=a== ==b== =-=c==', '\\hlgr{a} \\hlbl{b} \\hlrd{c}',
+                 id='all-three'),
+    pytest.param('=-=a\nb==', '\\hlrd{a\nb}', id='across-a-line'),
+    # the sign is read only between the opening '='s, so a plain highlight
+    # whose text begins with one is what it always was
+    pytest.param('==+=x==', '\\hlbl{+=x}', id='plain-holding-a-sign'),
+])
+def test_a_sign_picks_the_highlight(render, source, expected):
+    assert expected in render('# S\n\n%s\n' % source)
+
+
+@pytest.mark.parametrize('source', [
+    pytest.param('a =+= b ==', id='spaced'),
+    pytest.param('$a =-= b==c$', id='inside-maths'),
+    pytest.param('`=+=x==`', id='inside-code'),
+    pytest.param('=+=unclosed', id='unclosed'),
+    pytest.param('=*=x==', id='another-sign'),
+])
+def test_a_signed_highlight_leaves_other_equals_alone(render, source):
+    body = render('# S\n\n%s\n' % source)
+    assert not re.search(r'\\hl(bl|gr|rd)', body), body
+
+
+@pytest.mark.parametrize('key, source, expected', [
+    pytest.param('highlight-plus', '=+=x==', '\\alert{x}', id='plus'),
+    pytest.param('highlight-minus', '=-=x==', '\\alert{x}', id='minus'),
+])
+def test_a_signed_highlight_macro_can_be_chosen(convert, key, source,
+                                                expected):
+    result = convert('---\n%s: alert\n---\n\n# S\n\n%s ==y==\n'
+                     % (key, source))
+    assert expected in result
+    assert '\\hlbl{y}' in result        # the others keep their own
 
 
 def test_highlight_does_not_eat_a_setext_heading(render):
@@ -3453,6 +3494,7 @@ def test_slide_metadata_itemsep_does_not_leak_to_the_next_slide(render):
     pytest.param('Part $x_1$', 'Part $x_1$', id='maths'),
     pytest.param('\\textbf{raw}', '\\textbf{raw}', id='raw-latex'),
     pytest.param('==hot==', '\\hlbl{hot}', id='highlight'),
+    pytest.param('=-=hot==', '\\hlrd{hot}', id='highlight-minus'),
     pytest.param('~~old~~ new', '\\sout{old} new', id='strikethrough'),
     # CommonMark forbids intraword '_' emphasis, so a name survives whole;
     # only a delimited one is emphasis, as it already was in a heading
