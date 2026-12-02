@@ -331,8 +331,15 @@ Whether `line` is the fence that closes this one.
 # macro wrapped around the text, so the class is the macro name.
 SPAN_CLASS_RE = re.compile(r'\.([A-Za-z@][-\w@]*)')
 
-# The macro '==highlighted==' becomes, unless the metadata says otherwise.
-DEFAULT_HIGHLIGHT = 'hlbl'
+# The highlights, by the sign between the opening '='s: '==plain==',
+# '=+=good==', '=-=bad=='.  Each is the metadata key that names its macro,
+# and the macro used when the key is absent.  A table so that a third
+# colour is one line, here and nowhere else in the converter.
+HIGHLIGHTS = {
+    '': ('highlight', 'hlbl'),
+    '+': ('highlight-plus', 'hlgr'),
+    '-': ('highlight-minus', 'hlrd'),
+}
 
 # A '"' opens a quotation when it follows one of these, or nothing at all,
 # and closes one otherwise.  Deciding from the character before it is what
@@ -1518,19 +1525,25 @@ dropped, as pandoc drops it; a caption comes from the alt text instead.
 
 
 class Highlight(marko.inline.InlineElement):
-    """Highlighted text, '==like this=='.
+    """Highlighted text, '==like this==', '=+=this==' or '=-=this=='.
 
-Becomes a call to the macro named by the 'highlight' metadata key, `\\hlbl`
-by default.  The delimiters may not sit against whitespace, as with '**', and
-a run of three or more '=' is left alone so that a setext heading underline
-is never mistaken for one.
+The sign between the opening '='s picks the entry in HIGHLIGHTS, and so the
+macro: `\\hlbl`, `\\hlgr` or `\\hlrd` unless the metadata names others.
+The closer is '==' whatever the opener was.  The delimiters may not sit
+against whitespace, as with '**', and a run of three or more '=' is left
+alone so that a setext heading underline is never mistaken for one.
 """
 
     # above emphasis, so that '==**x**==' nests the right way round; below
     # code spans and maths, so that '$a == b$' is left alone
     priority = 6
-    pattern = re.compile(r'(?<![=\\])==(?![=\s])((?:[^=]|=(?!=))+?)(?<!\s)==(?!=)')
+    pattern = re.compile(r'(?<![=\\])=(?P<sign>[-+]?)=(?![=\s])'
+                         r'(?P<text>(?:[^=]|=(?!=))+?)(?<!\s)==(?!=)')
     parse_children = True
+    parse_group = 'text'
+
+    def __init__(self, match):
+        self.sign = match.group('sign')
 
 
 class Strikethrough(marko.inline.InlineElement):
@@ -2540,8 +2553,8 @@ happens inside `inline code', where the text is meant to be literal.
     url_color = DEFAULT_URL_COLOR
     link_color = DEFAULT_URL_COLOR
 
-    #: the macro '==...==' becomes; set by make_markdown()
-    highlight = DEFAULT_HIGHLIGHT
+    #: the macro each highlight becomes, by its sign; set by make_markdown()
+    highlights = {sign: macro for sign, (_, macro) in HIGHLIGHTS.items()}
 
     #: whether '"' becomes a typographic quote; set by make_markdown()
     smart = True
@@ -3123,7 +3136,8 @@ is a Literal and never reaches this either, which is the way out.
         return '\\' + char if char in LATEX_SPECIALS else char
 
     def render_highlight(self, element):
-        return '\\%s{%s}' % (self.highlight, self.render_children(element))
+        return '\\%s{%s}' % (self.highlights[element.sign],
+                               self.render_children(element))
 
     def render_strikethrough(self, element):
         return '\\sout{%s}' % self.render_children(element)
@@ -3247,8 +3261,9 @@ because link colours are a property of the document, not of the run.
                      'escapechar': opts.escapechar,
                      'url_color': url_color,
                      'link_color': link_color,
-                     'highlight': str(meta.get('highlight')
-                                      or DEFAULT_HIGHLIGHT),
+                     'highlights': {sign: str(meta.get(key) or macro)
+                                    for sign, (key, macro)
+                                    in HIGHLIGHTS.items()},
                      'smart': as_bool(meta.get('smart'), True),
                      'metadata': meta,
                      'highlighter': highlighter_of(meta)})
