@@ -573,6 +573,17 @@ def test_handout_comes_after_the_definition_it_replaces(convert):
     assert result.index('\\newcommand{\\xpause}') < result.index(HANDOUT)
 
 
+@pytest.mark.parametrize('key', ['slides', 'body', 'classoptions'])
+def test_a_computed_variable_is_not_replaced_from_the_command_line(
+        convert, key):
+    """'-V slides=x' used to replace the whole deck, and '-V
+classoptions=x' the options worked out from three keys."""
+    result = convert('# S\n\ntext\n', variable={key: 'REPLACED'})
+    assert 'REPLACED' not in result
+    assert '\\begin{frame}{S}' in result
+    assert '\\documentclass[dvipsnames]{beamer}' in result
+
+
 @pytest.mark.parametrize('key', ['titlepage', 'toc', 'section-titles',
                                  'handout'])
 def test_a_flag_variable_never_leaks_its_value_into_the_document(convert, key):
@@ -3169,6 +3180,23 @@ def test_directive_command_form(render):
     assert '\\begin{note}' not in body
 
 
+@pytest.mark.parametrize('source, expected', [
+    pytest.param('@note remember **this**\nand more\n@end\n',
+                 '\\note{%\nremember \\textbf{this}\nand more\n',
+                 id='and-a-body'),
+    pytest.param('@alert mind the gap\n@end\n',
+                 '\\alert{%\nmind the gap\n}', id='alone'),
+    pytest.param('@only<2> later\n@end\n', '\\only<2>{%\nlater\n}',
+                 id='after-an-overlay'),
+    pytest.param('@note[item]\nx\n@end\n', '\\note[item]{%\nx\n',
+                 id='options'),
+])
+def test_a_command_directive_keeps_its_argument(render, source, expected):
+    """It was computed and dropped: '@note remember this' lost the words,
+and '@note[item]' the option, without a word."""
+    assert expected in render('# S\n\n' + source)
+
+
 ###########################################
 # Directives: how they close
 ###########################################
@@ -3178,6 +3206,39 @@ def test_directive_sibling_closes_the_previous_one(render):
     body = render('# S\n\n@columns\n@column 0.5\na\n@column 0.5\nb\n@end\n')
     assert body.count('\\begin{column}') == 2
     assert body.count('\\end{column}') == 2
+
+
+def test_a_break_closes_a_directive(render, capsys):
+    """'---' starts a slide, so it is a frame boundary as a heading is.
+It used to be a rule inside the environment, and the slide it began --
+and the rest of the deck -- landed in there too."""
+    body = render('# S\n\n@block T\ninside\n\n---\n\nnext slide\n')
+    assert '\\begin{block}{T}\ninside\n\n\\end{block}\n\\end{frame}' in body
+    assert '\\begin{frame}\nnext slide' in body
+    assert 'hrule' not in body
+    assert capsys.readouterr().err == ''
+
+
+def test_a_break_closes_every_directive_open(render):
+    body = render('# S\n\n@columns\n@column 0.5\n@center\na\n\n---\n\nb\n')
+    assert body.index('\\end{center}') < body.index('\\end{column}') \
+        < body.index('\\end{columns}') < body.index('\\begin{frame}\nb')
+
+
+def test_a_break_in_a_list_item_is_still_a_rule(render):
+    """Not a frame boundary there, so a directive in the item stays open."""
+    body = render('# S\n\n* item\n  @block T\n  a\n\n  ---\n\n  b\n'
+                  '  @end block\n')
+    assert body.count('\\begin{frame}') == 1
+    assert body.index('\\hrule') < body.index('b\n') \
+        < body.index('\\end{block}')
+
+
+def test_a_setext_underline_in_a_directive_is_not_a_break(render):
+    """'---' straight under a line underlines it, as anywhere else."""
+    body = render('# S\n\n@block T\nheading\n---\nmore\n@end block\n')
+    assert body.count('\\begin{frame}') == 1
+    assert body.index('more') < body.index('\\end{block}')
 
 
 def test_directive_sibling_closes_what_is_open_inside_the_previous_one(render):
@@ -4504,6 +4565,30 @@ def test_aspectratio_from_the_command_line(convert):
     """-V gives the string as typed, which no YAML has read in base 60."""
     result = convert('# S\n', variable={'aspectratio': '16:9'})
     assert '\\documentclass[dvipsnames,aspectratio=169]{beamer}' in result
+
+
+@pytest.mark.parametrize('title', [
+    'A\\\\B', 'A \\\\ B', 'A\\\\[1ex]B', 'A\\\\*B', 'A\\newline B',
+    'A\\linebreak B',
+])
+def test_a_short_title_has_no_line_break(jimbeamer, title):
+    """The footline cannot break a line, and beamer ran the words together
+there: 'AB'.  The title itself keeps its break."""
+    variables = jimbeamer.build_variables({'title': title}, '')
+    assert variables['shorttitle'] == 'A B'
+    assert variables['title'] == title
+
+
+def test_an_explicit_short_title_is_kept_as_written(jimbeamer):
+    variables = jimbeamer.build_variables(
+        {'title': 'A\\\\B', 'short-title': 'A\\\\B'}, '')
+    assert variables['shorttitle'] == 'A\\\\B'
+
+
+def test_a_short_form_of_the_institute_has_no_line_break(jimbeamer):
+    variables = jimbeamer.build_variables(
+        {'institute': 'Faculty\\\\University'}, '')
+    assert variables['shortinstitute'] == 'Faculty University'
 
 
 @pytest.mark.parametrize('short, long', [

@@ -117,6 +117,19 @@ BABEL_LANGUAGES = {
 DECK_BABEL_GUARD = ('\\AtBeginDocument{\\ifbabelshorthand{-}'
                     '{\\shorthandoff{-}}{}}')
 
+# Template variables build_variables() computes outright, from the body or
+# from several keys at once.  -V cannot replace them either: '-V slides=x'
+# used to replace the whole deck, and '-V classoptions=x' the options worked
+# out from fontsize, aspectratio and classoption.  Set those keys instead.
+COMPUTED_VARIABLES = FLAG_VARIABLES + ('slides', 'body', 'classoptions',
+                                       'documentclass')
+
+# A line break in a title, which the footline cannot show: beamer swallows
+# it and runs the words together, so a short form taken from the long one
+# has a space there instead.  '\\[1ex]' and '\\*' are breaks too.
+TITLE_BREAK_RE = re.compile(
+    r'\s*(?:\\\\\*?(?:\[[^\]]*\])?|\\newline\b|\\linebreak\b)\s*')
+
 # The separator slide hooked onto each sectioning level when 'section-titles'
 # is on.  [plain,noframenumbering] is what a divider wants: no headline or
 # footline, and it does not consume a slide number.  \...page picks up the
@@ -1469,7 +1482,8 @@ and so on.
 
     for short, long in SHORT_FORMS:
         if short not in supplied:
-            variables[short] = variables[long] if long else ''
+            variables[short] = TITLE_BREAK_RE.sub(
+                ' ', str(variables[long])).strip() if long else ''
 
     # A title page, unless the deck has no title to put on one or asks not
     # to have it.  The template cannot decide this itself: string.Template
@@ -2604,6 +2618,16 @@ directly above one.
             if HEADING_LINE_RE.match(line):
                 return children, True       # closed by the frame boundary
 
+            if source.state is source.root and \
+                    source.parser.block_elements['ThematicBreak'].match(
+                        source):
+                # A '---' starts the next slide, so it is a frame boundary
+                # as a heading is.  It used to be swallowed as a rule, and
+                # the slide it began -- and everything after it -- landed
+                # inside the environment.  Only at the top level: in a list
+                # item it is a rule in the item, and always was.
+                return children, False
+
             block = parse_one_block(source)
             if block is None:
                 break
@@ -3430,7 +3454,19 @@ nothing, which minted will not take.
         arguments = self.directive_arguments(element)
 
         if element.name in COMMAND_DIRECTIVES:
-            return '\\%s%s{%%\n%s}\n' % (element.name, element.overlay, body)
+            # A macro has no title, so text on the directive line is the
+            # start of its argument -- '@alert mind the gap' -- and
+            # bracketed LaTeX is its options, '@note[item]'.  Both used to
+            # be computed and then dropped, silently.
+            options = ''
+            if element.kind == 'latex':
+                options = element.text
+            elif element.kind == 'friendly':
+                lead = ''.join(self.render(block)
+                               for block in element.title).strip()
+                body = lead + '\n' + body if body else lead + '\n'
+            return '\\%s%s%s{%%\n%s}\n' % (element.name, element.overlay,
+                                            options, body)
 
         return '\\begin{%s}%s%s\n%s\\end{%s}\n' % (
             element.name, element.overlay, arguments, body, element.name)
@@ -3894,7 +3930,7 @@ Converts the Markdown source `text' into a complete Beamer document.
     # through the metadata above, and letting the raw string through as well
     # would put the word 'false' on a slide where the block should be empty.
     for key, value in opts.variable.items():
-        if key not in FLAG_VARIABLES and key not in MARKDOWN_METADATA:
+        if key not in COMPUTED_VARIABLES and key not in MARKDOWN_METADATA:
             # not the prose keys either: those reached the metadata above and
             # were rendered there, and putting the raw string back would make
             # '\title[rendered]{raw}' disagree with itself

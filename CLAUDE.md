@@ -120,7 +120,8 @@ heading still wins over all of it, because marko resolves that while parsing
 the paragraph above, before any element of ours is asked.
 
 **Closing unwinds, whichever way it happens.** `@end name` closes what is
-still open inside it, and so does the next `@column` -- both ask
+still open inside it, and so does the next `@column`; a heading or a
+top-level `---` closes everything, being a frame boundary. The first two ask
 `open_directives()` what is open rather than looking only at the directive
 in hand. The sibling path used to compare the *current* directive's name
 with the line's, so it never fired from inside a `@center` and the

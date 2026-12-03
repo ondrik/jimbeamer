@@ -8,36 +8,14 @@ errors. The ordering within each group is roughly by how much it buys.
 
 ## Defects
 
-Everything here was found by auditing the documentation against the source,
-and none of it was known before. Defects found while *using* the converter
-are [issues](https://github.com/ondrik/jimbeamer/issues) instead, where the
-reproduction and the discussion sit together — open at the time of writing:
-a sibling `@column` that does not close directives still open inside the
-previous one (#2), a literal `[` after `\item` or `\\` eaten as an optional
-argument (#3), and `\[` being read as display maths so a bracket cannot be
-escaped (#4). Two lists is one more than there should be; the division that
-keeps them apart is that these were found by reading and those by running.
-
-**A `---` break does not close a directive.** It is swallowed into the
-environment and set as `\medskip\hrule\medskip`, the untitled frame it should
-have started never appears, and what follows lands inside the environment too.
-
-**`COMMAND_DIRECTIVES` discard their argument.** `render_directive` computes
-`arguments` and then does not use it on that branch, so `@note remember this`
-loses "remember this" and `@alert[opt]` loses the `[opt]`; only the overlay
-survives. Silent.
-
-**`-V slides=...` replaces the entire body of the deck**, and
-`-V classoptions=...` replaces the computed `\documentclass` options. The four
-`FLAG_VARIABLES` are the only computed names protected from the second `-V`
-pass. Guarding `slides` and `classoptions` too would cost nothing.
-
-**`short-title` inherits a multi-line title.** `title: 'A\\B'` renders
-correctly on the title slide but also sets `\title[A\\B]`, and beamer
-swallows the break in the footline, printing `AB`. Deriving the short form by
-turning `\\` into a space would fix it. An explicit `short-title` is the
-workaround. *(Small, self-contained, and the fix is obvious — a good first
-thing to pick up.)*
+None known. What is listed here was found by auditing the documentation
+against the source; the last of that audit -- a `---` break inside a
+directive, the command directives' argument, `-V` over computed variables,
+and a multi-line title in the footline -- was fixed in one go. Defects
+found while *using* the converter are
+[issues](https://github.com/ondrik/jimbeamer/issues) instead, where the
+reproduction and the discussion sit together; the division that keeps the
+two lists apart is that these were found by reading and those by running.
 
 ## Features not built
 
