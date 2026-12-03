@@ -81,6 +81,7 @@ near the top of `jimbeamer`:
 | `SLIDE_METADATA_KEYS` | what a slide's own `---` block understands |
 | `DOCUMENT_SECTIONING`, `CHAPTER_CLASSES` | what a heading becomes in a document, counted down from `\chapter` or `\section` |
 | `ABSTRACT` | a document's abstract, with a stand-in for a class that has no environment for one |
+| `BEAMER_ASPECT_RATIOS` | what `aspectratio:` may come to, however it was written -- `16:9` arrives from YAML as 969 |
 | `BABEL_LANGUAGES`, `DECK_BABEL_GUARD` | `lang:` tag to babel's name, and what a deck adds so that Czech's `-` leaves TikZ alone |
 | `MARKDOWN_METADATA` | which metadata values are parsed as Markdown |
 

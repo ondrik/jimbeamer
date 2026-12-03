@@ -1332,11 +1332,56 @@ def test_render_comment_forms_are_all_dropped(render, source):
         assert word not in result
 
 
-def test_render_a_comment_between_list_items_splits_the_list(render):
-    """Documented rather than desired: an HTML block interrupts a list the
-way any other block would.  Indent it to keep the list whole."""
-    result = render('# S\n\n* one\n<!-- note -->\n* two\n')
-    assert result.count('\\begin{itemize}') == 2
+@pytest.mark.parametrize('comment', [
+    pytest.param('<!-- note -->\n', id='one-line'),
+    pytest.param('<!--\nnote\n-->\n', id='several-lines'),
+    pytest.param('<!-- note\n\n* not an item\n-->\n', id='a-blank-inside'),
+    pytest.param('<!-- note\n```\n-->\n', id='a-fence-inside'),
+])
+def test_render_a_comment_between_list_items_keeps_the_list_whole(render,
+                                                                   comment):
+    """A note, as a '%' line is: it used to be an HTML block, and a block
+ends a list, so '* one', a comment, '* two' made two lists."""
+    result = render('# S\n\n* one\n%s* two\n' % comment)
+    assert result.count('\\begin{itemize}') == 1
+    assert '\\tightlist' in result
+    assert 'note' not in result and 'not an item' not in result
+
+
+def test_render_a_comment_line_goes_whole(render):
+    """CommonMark takes the rest of the closing line into the HTML block,
+so it was dropped before, and is dropped now."""
+    result = render('# S\n\n<!-- a -->dropped\n\nkept\n')
+    assert 'dropped' not in result
+    assert 'kept' in result
+
+
+def test_render_a_comment_before_the_first_heading_makes_no_slide(render):
+    """It was content before the first heading, so an untitled frame and
+a blank slide; parking the opening slide is what a comment there is for."""
+    result = render('<!--\n# Parked\n\n* p\n-->\n\n# A\n\nx\n')
+    assert result == '\\begin{frame}{A}\nx\n\n\\end{frame}\n'
+
+
+def test_render_a_comment_does_not_split_a_paragraph(render):
+    assert 'before\nafter' in render('# S\n\nbefore\n<!-- x -->\nafter\n')
+
+
+def test_render_an_unclosed_comment_runs_to_the_end(render):
+    """As an unclosed HTML block did."""
+    result = render('# S\n\nkept\n\n<!-- open\n\n# T\n\ngone\n')
+    assert 'kept' in result
+    assert 'gone' not in result and '{T}' not in result
+
+
+@pytest.mark.parametrize('source', [
+    pytest.param('```html\n<!-- kept -->\n```\n', id='in-a-fence'),
+    pytest.param('\\begin{verbatim}\n<!-- kept -->\n\\end{verbatim}\n',
+                 id='in-verbatim'),
+    pytest.param('text `<!-- kept -->`\n', id='not-opening-the-line'),
+])
+def test_render_a_comment_that_is_content_is_left_alone(render, source):
+    assert 'kept' in render('# S\n\n' + source)
 
 
 def test_render_an_indented_comment_keeps_the_list_whole(render):
@@ -4421,6 +4466,44 @@ def test_variables_alias_hyphenated_keys(jimbeamer):
 def test_variables_build_the_documentclass_options(jimbeamer, meta, expected):
     """One string, so that an absent option cannot leave a stray comma."""
     assert jimbeamer.build_variables(meta, '')['classoptions'] == expected
+
+
+@pytest.mark.parametrize('written, expected', [
+    pytest.param('169', '169', id='beamers-own'),
+    pytest.param('16:9', '169', id='colon'),
+    pytest.param('16:10', '1610', id='colon-two-digits'),
+    pytest.param('4:3', '43', id='colon-4-3'),
+    pytest.param('20:13', '2013', id='colon-20-13'),
+    pytest.param("'16:9'", '169', id='quoted'),
+    pytest.param("'16/9'", '169', id='slash'),
+    pytest.param('1.41', '141', id='a4'),
+    pytest.param("'1.41:1'", '141', id='a4-as-beamer-writes-it'),
+])
+def test_aspectratio_is_read_as_it_is_written(jimbeamer, written, expected):
+    """Unquoted, 16:9 is YAML 1.1 for 969 -- base 60 -- which beamer took
+without a word and made a slide 2902pt wide."""
+    meta, _ = jimbeamer.split_frontmatter(
+        '---\naspectratio: %s\n---\n' % written)
+    assert jimbeamer.build_variables(meta, '')['classoptions'] == \
+        'dvipsnames,aspectratio=%s' % expected
+
+
+@pytest.mark.parametrize('value', [970 + 60, '7:3', 'wide', 1])
+def test_an_unknown_aspectratio_is_reported_and_left_out(jimbeamer, capsys,
+                                                         value):
+    """beamer's default, 4:3, rather than a page of a size nobody asked
+for."""
+    variables = jimbeamer.build_variables({'aspectratio': value}, '')
+    assert variables['classoptions'] == 'dvipsnames'
+    err = capsys.readouterr().err
+    assert 'aspectratio %s is not one beamer knows' % value in err
+    assert '169 (16:9)' in err
+
+
+def test_aspectratio_from_the_command_line(convert):
+    """-V gives the string as typed, which no YAML has read in base 60."""
+    result = convert('# S\n', variable={'aspectratio': '16:9'})
+    assert '\\documentclass[dvipsnames,aspectratio=169]{beamer}' in result
 
 
 @pytest.mark.parametrize('short, long', [

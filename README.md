@@ -234,7 +234,7 @@ toc:      true
 | `theme`, `colortheme`, `fonttheme` | `default` | `\usetheme` and friends |
 | `fontfamily` | `lmodern` | emitted as `\usepackage{...}`, so it must name a package |
 | `lang` | — | the language, as a tag (`cs`, `en-GB`) or babel's own name (`czech`): loads babel for its hyphenation and its words |
-| `fontsize`, `aspectratio`, `classoption` | — | `\documentclass` options, after the unconditional `dvipsnames`; e.g. `fontsize: 10pt`, `aspectratio: 169` |
+| `fontsize`, `aspectratio`, `classoption` | — | `\documentclass` options, after the unconditional `dvipsnames`; e.g. `fontsize: 10pt`, `aspectratio: 16:9` |
 | `handout` | `false` | empty `\xpause`, and with it `\pausex`, so every frame is one page |
 | `header-includes` | empty | LaTeX injected last in the preamble, so it overrides everything above; a `@preamble` block in the deck is usually the easier place to write it |
 | `colorlinks` | `true` | colour the link text |
@@ -275,11 +275,12 @@ A few things worth knowing about that table:
   wrote out by hand.
 * **Watch YAML's booleans.** `institute: NO` becomes `\institute{False}`.
   Quote anything that could be read as one.
-* **`aspectratio` is beamer's spelling, not a ratio.** Write `169` (or `1610`,
-  `149`, `43`, `32`). `16:9` is YAML for the number 969 and gives you a
-  2902pt-wide slide with no error whatsoever; `'16:9'` fails inside beamer
-  with `Missing = inserted for \ifnum`. With neither key you get beamer's own
-  4:3 at 11pt.
+* **`aspectratio` may be written as a ratio.** `16:9`, `'16/9'` and
+  beamer's own `169` all mean the same; so do `16:10`, `14:9`, `5:4`, `4:3`,
+  `3:2`, `20:13` and `1.41:1`, which are all beamer has. Unquoted, YAML reads
+  `16:9` as the number 969 (base 60), and jimbeamer reads it back. Any other
+  ratio is reported and left out. With neither `aspectratio` nor `fontsize`
+  you get beamer's own 4:3 at 11pt.
 * `slide-level` and `escapechar` are *not* metadata keys, unlike pandoc —
   they are command-line options only.
 * Nothing warns about a key it does not know. `filecolor`, `citecolor`,
@@ -947,14 +948,12 @@ there — so the line is taken out before the YAML is read, exactly as an
 `<!--html comment-->` already was.
 
 `<!-- ... -->` also works and is dropped. It is the one for a block: several
-lines, inline mid-sentence, or wrapped around a whole slide, which is how you
-park the slides you are not giving today — with one exception: a comment
-before the *first* heading is still content before the first heading, so it
-opens an untitled frame and you get a blank slide. Park that one with `%`
-lines, which are removed from the source outright. **But at column 0 between
-two list items it splits the list in two**, because an HTML block interrupts a
-list the way any other block would. Indent it to the item's own content, or
-use a `%` line, which never has that problem.
+lines, or wrapped around a whole slide, which is how you park the slides you
+are not giving today. One that opens a line is removed from the source the
+way a `%` line is, through the line with its `-->` — the rest of that line
+included — so it does not split a list or a paragraph either, and one
+parking the first slide leaves no blank slide behind. Mid-sentence, it is
+dropped where it stands.
 
 ### Tables
 
@@ -1227,8 +1226,8 @@ A vim syntax file is in [`vim/`](https://github.com/ondrik/jimbeamer/tree/master
 with a filetype plugin beside it that sets `commentstring` to `% %s` — so
 `gcc`, or whatever your comment plugin binds, comments a line the way this
 format does rather than the way Markdown does. A `%` line is removed before
-anything parses the document; an HTML comment is dropped too, but being a
-block it splits a list it sits inside. It loads on top of the stock Markdown
+anything parses the document, and so is an HTML comment that opens a
+line. It loads on top of the stock Markdown
 syntax, so lists, emphasis and code fences keep working, and adds what this
 format puts on top: the two kinds of metadata block, the `@` directives, the
 `{...}` attribute list, all four maths spellings, `==highlight==` and its `=+=` and `=-=`,

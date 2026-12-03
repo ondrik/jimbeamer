@@ -32,30 +32,12 @@ survives. Silent.
 `FLAG_VARIABLES` are the only computed names protected from the second `-V`
 pass. Guarding `slides` and `classoptions` too would cost nothing.
 
-**`aspectratio: 16:9` is YAML for the number 969.** It produces a 2902pt-wide
-slide with no error whatsoever; `'16:9'` quoted fails inside beamer with
-`Missing = inserted for \ifnum`. Beamer's spelling is `169`. Nothing validates
-the value.
-
 **`short-title` inherits a multi-line title.** `title: 'A\\B'` renders
 correctly on the title slide but also sets `\title[A\\B]`, and beamer
 swallows the break in the footline, printing `AB`. Deriving the short form by
 turning `\\` into a space would fix it. An explicit `short-title` is the
 workaround. *(Small, self-contained, and the fix is obvious — a good first
 thing to pick up.)*
-
-**A comment at column 0 between list items splits the list in two.** An HTML
-block interrupts a list the way any other block would, so
-
-    * one
-    <!-- note -->
-    * two
-
-produces two `itemize` blocks. Indenting the comment avoids it. Whether this
-is worth fixing is a judgement call: it follows from how block elements work,
-and the fix would mean treating HTML comments as not-a-block. The behaviour is
-pinned by a test named after the fact that it is documented rather than
-desired, so fixing it will fail that test and prompt updating the document.
 
 ## Features not built
 
