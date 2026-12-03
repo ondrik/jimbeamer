@@ -121,6 +121,8 @@
 \usepackage{color}
 \usepackage{graphicx}
 \usepackage{xspace}
+%% metadata: lang, as babel's language, and '-' disarmed for TikZ's sake
+$babel
 
 %% normalem, or ulem takes \emph over and sets emphasis underlined.
 %% \uline is used rather than \underline because it breaks across a line,

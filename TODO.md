@@ -59,6 +59,18 @@ desired, so fixing it will fail that test and prompt updating the document.
 
 ## Features not built
 
+**What a document still lacks.** Found by asking what lecture notes need
+that a deck never did; `lang`, `geometry`, the subtitle and institute in
+`\maketitle`, and the slide block were the first four and are done.
+
+* *References to figures and equations.* `![caption](f.png)` emits a
+  `figure` with no `\label` and no way to give it one, so it cannot be
+  referenced; an equation can only be labelled in LaTeX written by hand.
+* *Figure placement.* A figure floats in a document, where a frame held it
+  in place, and there is no way to say `[htbp]` or `[H]`.
+* *A bibliography.* `\cite` and `\bibliography` written by hand work;
+  pandoc's `[@key]` and `bibliography:` are the model for more.
+
 **The ignored metadata.** Five keys parse and are then discarded:
 
 | Key | What it would take |

@@ -81,6 +81,7 @@ near the top of `jimbeamer`:
 | `SLIDE_METADATA_KEYS` | what a slide's own `---` block understands |
 | `DOCUMENT_SECTIONING`, `CHAPTER_CLASSES` | what a heading becomes in a document, counted down from `\chapter` or `\section` |
 | `ABSTRACT` | a document's abstract, with a stand-in for a class that has no environment for one |
+| `BABEL_LANGUAGES`, `DECK_BABEL_GUARD` | `lang:` tag to babel's name, and what a deck adds so that Czech's `-` leaves TikZ alone |
 | `MARKDOWN_METADATA` | which metadata values are parsed as Markdown |
 
 The sugar tables buy convenience only — an unregistered environment still
@@ -145,7 +146,11 @@ loads `beamerarticle` so that what a deck may contain (columns, blocks,
 theorems, overlays) still means something on paper. The body is otherwise
 the same LaTeX, which is why the two templates must define the same
 macros. `$JIMBEAMER_TEMPLATE` is the deck's default only; `-t` is for both.
-In a document `@abstract` is lifted out like `@preamble`, by the same
+A `===` slide block is a heading there too, and its `if:`/`ifnot:` drop
+what the slide would have held, to the next heading at the slide level:
+one source is meant to build as both, which is also why what one kind
+ignores -- `theme:` in a document, `geometry:` in a deck -- it ignores
+without a word. In a document `@abstract` is lifted out like `@preamble`, by the same
 `split_blocks()`, but its contents are Markdown, so a fence inside it is
 respected and it is parsed on its own later; in a deck it stays a
 directive. It is the only way to write an abstract: there is deliberately
