@@ -3649,71 +3649,35 @@ no frames, so no slide level, and a footnote is one per document.
     top_level = 'section'
 
     def render_document(self, element):
-        """render_document(Document) -> str
-
-The top level in order, with what a slide block declares honoured for as
-far as the slide would have reached in a deck: to the next heading at the
-slide level or above it, the next block, or the next break.  So a lecture
-built as notes leaves out what its slides' 'ifnot: notes' leaves out, and
-its 'itemsep:' spaces the same lists.
-"""
         self.begin_document(element)
-        parts = []
-        wanted = True
-        for child in element.children:
-            level = heading_level(child)
-            kind = child.get_type()
-            if (level is not None and level <= self.slide_level) \
-                    or kind == 'ThematicBreak':
-                wanted, self._itemsep = True, None
-            elif kind == 'SlideMetadata':
-                wanted = self.slide_wanted(child.meta)
-                self._itemsep = (itemsep_lengths(child.meta.get('itemsep'))
-                                 if wanted else None)
-            if wanted:
-                parts.append(self.render(child))
-        self._itemsep = None
-        return ''.join(parts)
+        return ''.join(self.render(child) for child in element.children)
 
     def render_heading(self, element):
         title, command, label, starred = document_heading_attributes(
             self.render_title(element))
-        return self.sectioning(element.level, title, command, label, starred)
-
-    def sectioning(self, level, title, command=None, label=None,
-                   starred=False):
-        """sectioning(int, str, str, str, bool) -> str
-
-The sectioning command a heading of the level makes, unless a class on it
-names one; '#' is \\chapter or \\section, depending on the class.
-"""
         if command is None:
             first = DOCUMENT_SECTIONING.index(self.top_level)
-            depth = min(first + level - 1, len(DOCUMENT_SECTIONING) - 1)
+            depth = min(first + element.level - 1,
+                        len(DOCUMENT_SECTIONING) - 1)
             command = DOCUMENT_SECTIONING[depth]
         return '\\%s%s{%s}%s\n' % (command, '*' if starred else '', title,
                                     '\\label{%s}' % label if label else '')
 
     def render_slide_metadata(self, element):
-        # The block is a heading in another form, so it is one here too: its
-        # 'title:' at the slide level, after the 'section:' it opens, if it
-        # opens one.  'options:' are a frame's and have nowhere to go, as
-        # '{.fragile}' on a heading has not.  A block render_document() has
-        # dropped never reaches this.
+        # An error, not a warning: a document has no slides, so whatever
+        # the block says -- a title, an 'ifnot:' that was to leave the
+        # slide out -- would be lost or wrong, and the output is not to be
+        # trusted.  Named by its title or its label, as there is no line
+        # number to give.
         meta = element.meta
-        parts = []
-        for level in ('part', 'section', 'subsection'):
-            if level in meta:
-                parts.append(self.sectioning(
-                    0, self.metadata_value(meta[level]), level))
-        label = scalar(meta['label']) if 'label' in meta else None
         if 'title' in meta:
-            parts.append(self.sectioning(
-                self.slide_level, self.metadata_value(meta['title']),
-                label=label))
-        elif label:
-            parts.append('\\phantomsection\\label{%s}\n' % label)
-        return ''.join(parts)
+            which = " titled '%s'" % self.metadata_value(meta['title'])
+        elif 'label' in meta:
+            which = " labelled '%s'" % scalar(meta['label'])
+        else:
+            which = ''
+        sys.exit("%s: a '===' slide block%s in a document; a document has"
+                 ' no slides -- write a heading instead' % (PROG, which))
 
     def render_link(self, element):
         if element.dest.startswith('#'):
