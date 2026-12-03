@@ -22,6 +22,9 @@
 
 \usepackage{$fontfamily}          % metadata: fontfamily
 \usepackage[T1]{fontenc}
+%% metadata: lang, as babel's language; geometry, as the page's margins
+$babel
+$geometry
 \usepackage{graphicx}
 \usepackage{xspace}
 
@@ -70,9 +73,12 @@ $minted
 %% metadata: header-includes, and anything written under '@preamble'
 $headerincludes
 
-\title{$title}
+%% \maketitle has room for a title, the authors and a date; the subtitle
+%% joins the title and the institutes the date, worked out in Python, since
+%% string.Template cannot leave out a line that has nothing on it.
+\title{$maketitletitle}
 \author{$author}
-\date{$date}
+\date{$maketitledate}
 
 \begin{document}
 

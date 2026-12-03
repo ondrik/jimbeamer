@@ -1860,9 +1860,10 @@ def test_render_link(render):
 @pytest.fixture
 def render_document(jimbeamer, opts):
     """Render a body as a document of the given class, no template."""
-    def run(text, documentclass='article', **meta):
+    def run(text, documentclass='article', slide_level=1, **meta):
         meta['documentclass'] = documentclass
-        return jimbeamer.make_markdown(opts(), meta).convert(text)
+        return jimbeamer.make_markdown(opts(slide_level=slide_level),
+                                       meta).convert(text)
     return run
 
 
@@ -1916,6 +1917,8 @@ def test_an_unknown_top_level_is_reported(render_document, capsys):
                  '\\chapter*{Proofs}\\label{proofs}', id='all-three'),
     pytest.param('# Code {.fragile}', '\\section{Code}',
                  id='a-frame-option-is-ignored'),
+    pytest.param('# Intro {label=intro}', '\\section{Intro}\\label{intro}',
+                 id='label-the-way-a-deck-may-spell-it'),
     pytest.param('# Ends in \\hlbl{Foo}', '\\section{Ends in \\hlbl{Foo}}',
                  id='not-an-attribute-list'),
 ])
@@ -1945,12 +1948,76 @@ def test_a_footnote_is_one_per_document(render_document):
     assert '[frame]' not in body
 
 
-def test_a_slide_block_in_a_document_is_reported(render_document, capsys):
-    body = render_document('# A\n\n===\ntitle: S\n---\n\nafter\n')
-    assert 'slide block means nothing in a document' in \
-        capsys.readouterr().err
-    assert 'title' not in body
-    assert 'after' in body
+def test_a_slide_block_in_a_document_is_a_heading(render_document, capsys):
+    """The block is a heading in another form, in a document as in a deck,
+so the notes built from a lecture keep its slides' titles."""
+    body = render_document('# A\n\n===\ntitle: S\nlabel: s\n'
+                           'options: [t]\n---\n\nafter\n')
+    assert '\\section{A}\n\\section{S}\\label{s}\nafter' in body
+    assert '[t]' not in body
+    assert capsys.readouterr().err == ''
+
+
+def test_a_slide_block_heads_at_the_slide_level(render_document):
+    body = render_document('# A\n\n===\nsection: Part\ntitle: S\n---\n\n'
+                           'x\n', slide_level=2)
+    assert '\\section{Part}\n\\subsection{S}\nx' in body
+
+
+def test_a_slide_block_with_only_a_label_anchors_it(render_document):
+    body = render_document('===\nlabel: here\n---\n\nx\n')
+    assert body.startswith('\\phantomsection\\label{here}\nx')
+
+
+SLIDES_FOR_NOTES = """---
+documentclass: article
+---
+
+# A
+
+===
+title: Screen only
+ifnot: notes
+---
+
+* dropped from the notes
+
+## a subheading is still on that slide
+
+===
+title: Spaced
+itemsep: 2em
+---
+
+* spaced
+* items
+
+# B
+
+* not spaced
+"""
+
+
+def test_a_slide_block_drops_its_slide_from_a_document(convert):
+    """As far as the slide would reach in a deck: to the next heading at
+the slide level, not to the next heading of any level."""
+    notes = convert(SLIDES_FOR_NOTES, variable={'notes': 'true'})
+    assert 'Screen only' not in notes
+    assert 'dropped from the notes' not in notes
+    assert 'a subheading' not in notes
+    assert '\\section{Spaced}' in notes
+    assert '\\section{B}' in notes
+
+    screen = convert(SLIDES_FOR_NOTES)
+    assert '\\section{Screen only}' in screen
+    assert '\\subsection{a subheading is still on that slide}' in screen
+
+
+def test_a_slide_blocks_itemsep_reaches_its_lists_only(convert):
+    body = convert(SLIDES_FOR_NOTES).split('\\begin{document}')[1]
+    spaced, rest = body.split('\\section{B}')
+    assert '\\setlength{\\itemsep}{2em}' in spaced.split('Spaced')[1]
+    assert '2em' not in rest
 
 
 def test_conditionals_work_in_a_document(convert):
@@ -2008,6 +2075,94 @@ def test_a_documents_computed_blocks(convert, meta, present, absent):
         assert text in result
     for text in absent:
         assert text not in without_comments(result)
+
+
+@pytest.mark.parametrize('lang, expected', [
+    pytest.param('cs', 'czech', id='tag'),
+    pytest.param('cs-CZ', 'czech', id='tag-with-region'),
+    pytest.param('en-GB', 'british', id='region-of-its-own'),
+    pytest.param('en_US', 'american', id='underscore'),
+    pytest.param('czech', 'czech', id='babels-own-name'),
+    pytest.param(None, None, id='none'),
+    pytest.param('', None, id='empty'),
+])
+def test_lang_names_babels_language(jimbeamer, lang, expected):
+    assert jimbeamer.babel_language(lang) == expected
+
+
+def test_an_unknown_lang_is_reported_and_left_out(jimbeamer, capsys):
+    """babel stops the build over a language it does not have."""
+    assert jimbeamer.babel_language('x1') is None
+    assert "unknown lang 'x1'" in capsys.readouterr().err
+
+
+def test_lang_loads_babel_in_a_document(convert):
+    result = convert('---\ndocumentclass: article\nlang: cs\n---\n\n# A\n')
+    assert '\\usepackage[czech]{babel}' in result
+    assert 'shorthandoff' not in without_comments(result)
+
+
+def test_lang_loads_babel_in_a_deck_with_minus_disarmed(convert):
+    """In a frame, Czech's active '-' breaks a negative TikZ length; a deck
+did not have babel before 'lang:', and does not get that with it."""
+    result = convert('---\nlang: cs\n---\n\n# A\n')
+    assert ('\\usepackage[czech]{babel}\n'
+            '\\AtBeginDocument{\\ifbabelshorthand{-}{\\shorthandoff{-}}{}}'
+            ) in result
+
+
+def test_no_lang_no_babel(convert):
+    assert 'babel' not in without_comments(convert('# A\n'))
+    assert 'babel' not in without_comments(
+        convert('---\ndocumentclass: article\n---\n\n# A\n'))
+
+
+@pytest.mark.parametrize('value, expected', [
+    pytest.param('margin=2cm', 'margin=2cm', id='string'),
+    pytest.param('[a4paper, "margin=2cm"]', 'a4paper,margin=2cm', id='list'),
+])
+def test_geometry_sets_a_documents_page(convert, value, expected):
+    result = convert('---\ndocumentclass: article\ngeometry: %s\n---\n\n'
+                     '# A\n' % value)
+    assert '\\usepackage[%s]{geometry}' % expected in result
+
+
+def test_geometry_means_nothing_to_a_deck(convert, capsys):
+    """Silently, as 'theme:' means nothing to a document: one source may
+be built as both."""
+    result = convert('---\ngeometry: margin=2cm\n---\n\n# A\n')
+    assert 'geometry' not in without_comments(result)
+    assert capsys.readouterr().err == ''
+
+
+def test_a_documents_title_holds_the_subtitle(convert):
+    result = convert('---\ndocumentclass: article\ntitle: T\n'
+                     'subtitle: S\n---\n\n# A\n')
+    assert '\\title{T\\\\[0.5ex]\n\\large S}' in result
+
+
+@pytest.mark.parametrize('meta, expected', [
+    pytest.param('institute: I\ndate: D\n',
+                 '{\\normalsize I}\\\\[1ex]\nD', id='both'),
+    pytest.param('institute: [I, J]\n',
+                 '{\\normalsize I}\\\\[1ex]\n{\\normalsize J}',
+                 id='two-institutes-no-date'),
+    pytest.param('date: D\n', 'D', id='date-alone'),
+    pytest.param('', '', id='neither'),
+])
+def test_a_documents_date_holds_the_institutes(convert, meta, expected):
+    """A line each: \\and only means anything among the authors, and a
+line break with nothing after it is an error at the end of the block."""
+    result = convert('---\ndocumentclass: article\ntitle: T\n%s---\n\n'
+                     '# A\n' % meta)
+    assert '\\date{%s}\n' % expected in result
+
+
+def test_a_deck_keeps_its_own_subtitle_and_institute(convert):
+    result = convert('---\ntitle: T\nsubtitle: S\ninstitute: I\n---\n\n'
+                     '# A\n')
+    assert '\\subtitle{S}' in result
+    assert '\\institute' in result and 'normalsize I' not in result
 
 
 def abstract_of(result):
@@ -4692,7 +4847,12 @@ columns, a theorem, \\pausex, a listing, a footnote, a link to a label."""
         ---
         documentclass: %s
         title: Notes
-        author: Someone
+        subtitle: On *things*
+        author: [Someone, Someone Else]
+        institute: [A University, Another]
+        date: 3 December 2026
+        geometry: [a4paper, margin=2cm]
+        lang: en-GB
         toc: true
         ---
 
@@ -4727,7 +4887,53 @@ columns, a theorem, \\pausex, a listing, a footnote, a link to a label."""
         ```
 
         ![A figure](f.png){width=0.3}
+
+        ===
+        title: A slide, here a section
+        label: slide
+        ---
+
+        Back to [the slide](#slide).
     """ % documentclass), script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
+    assert (tmp_path / 'deck.pdf').exists()
+
+
+def tex_has(*names):
+    """tex_has(str...) -> bool: whether kpsewhich finds every file."""
+    if shutil.which('kpsewhich') is None:
+        return False
+    done = subprocess.run(['kpsewhich'] + list(names), capture_output=True,
+                          encoding='utf-8')
+    return len(done.stdout.split()) == len(names)
+
+
+@pdflatex_needed
+@pytest.mark.parametrize('lang, files', [
+    pytest.param('en', ['english.ldf'], id='english'),
+    pytest.param('cs', ['czech.ldf', 'tikz.sty'], id='czech-and-tikz'),
+])
+def test_a_deck_with_a_lang_compiles(tmp_path, script, lang, files):
+    """Czech makes '-' active, and a negative length in a frame's TikZ
+picture fails the build unless the deck disarms it; English has no
+such shorthand, and disarming it must cost nothing."""
+    if not tex_has(*files):
+        pytest.skip('needs %s' % ', '.join(files))
+    done, log = compile_latex(tmp_path, doc("""
+        ---
+        lang: %s
+        header-includes: \\usepackage{tikz}
+        ---
+
+        # Slide
+
+        * a bullet -- with a dash
+
+        \\begin{tikzpicture}
+        \\node[xshift=-6mm] {x};
+        \\end{tikzpicture}
+    """ % lang), script)
     errors = [line for line in log.splitlines() if line.startswith('!')]
     assert errors == [], '\n'.join(errors)
     assert (tmp_path / 'deck.pdf').exists()

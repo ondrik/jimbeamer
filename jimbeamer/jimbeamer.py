@@ -76,6 +76,10 @@ TEMPLATE_DEFAULTS = {
     'minted': '',
     'documentclass': 'beamer',
     'abstract': '',
+    'babel': '',
+    'geometry': '',
+    'maketitletitle': '',
+    'maketitledate': '',
 }
 
 # Template variables whose value is a block of LaTeX computed from a
@@ -83,7 +87,35 @@ TEMPLATE_DEFAULTS = {
 # block: '-V toc=false' means no table of contents, not the word 'false'
 # printed where one would have been.
 FLAG_VARIABLES = ('titlepage', 'sectionpages', 'toc', 'handout',
-                  'linkstyle', 'minted', 'abstract')
+                  'linkstyle', 'minted', 'abstract', 'babel', 'geometry',
+                  'maketitletitle', 'maketitledate')
+
+# 'lang:' is a BCP 47 tag, as in pandoc, and babel wants a name: the babel
+# of TeX Live 2025 takes 'czech' as an option and fails on 'cs'.  A tag is
+# looked up whole and then by its language alone, so 'cs-CZ' is Czech; a
+# value that is not a tag here but is a word is taken to be babel's name
+# already, 'lang: czech'.
+BABEL_LANGUAGES = {
+    'en': 'english', 'en-us': 'american', 'en-gb': 'british',
+    'en-au': 'australian', 'en-ca': 'canadian', 'en-nz': 'newzealand',
+    'cs': 'czech', 'sk': 'slovak', 'pl': 'polish', 'sl': 'slovene',
+    'hr': 'croatian', 'sr': 'serbian', 'hu': 'magyar', 'ro': 'romanian',
+    'de': 'ngerman', 'de-at': 'naustrian', 'de-ch': 'nswissgerman',
+    'nl': 'dutch', 'fr': 'french', 'it': 'italian', 'es': 'spanish',
+    'ca': 'catalan', 'gl': 'galician', 'eu': 'basque', 'pt': 'portuguese',
+    'pt-br': 'brazilian', 'sv': 'swedish', 'da': 'danish', 'nb': 'norsk',
+    'no': 'norsk', 'nn': 'nynorsk', 'fi': 'finnish', 'is': 'icelandic',
+    'et': 'estonian', 'lt': 'lithuanian', 'lv': 'latvian', 'ga': 'irish',
+    'tr': 'turkish', 'el': 'greek', 'ru': 'russian', 'uk': 'ukrainian',
+}
+
+# What a deck adds after babel.  Czech and Slovak make '-' active, and in a
+# frame TikZ then cannot read a negative length (see README, "babel and
+# TikZ"); a deck never had babel before 'lang:' loaded it, so it does not
+# get that trap with it.  Asked first: for a language with no such
+# shorthand, English, \shorthandoff is an error of its own.
+DECK_BABEL_GUARD = ('\\AtBeginDocument{\\ifbabelshorthand{-}'
+                    '{\\shorthandoff{-}}{}}')
 
 # The separator slide hooked onto each sectioning level when 'section-titles'
 # is on.  [plain,noframenumbering] is what a divider wants: no headline or
@@ -1463,11 +1495,64 @@ and so on.
     variables['minted'] = (MINTED_PREAMBLE
                            if highlighter_of(meta) == 'minted' else '')
 
+    language = babel_language(meta.get('lang'))
+    if language:
+        variables['babel'] = '\\usepackage[%s]{babel}' % language
+        if not document:
+            variables['babel'] += '\n' + DECK_BABEL_GUARD
+
+    # Margins and paper, a document's only: beamer sets its own page, and a
+    # deck built from the same source as the notes says nothing about it,
+    # as a document says nothing about 'theme:'.  A string is the options
+    # as written, 'margin=2cm,a4paper', and a list one option an item, as
+    # pandoc takes it.
+    geometry = [str(option) for option in as_list(meta.get('geometry'))
+                if option is not None and str(option).strip()]
+    if geometry and document:
+        variables['geometry'] = ('\\usepackage[%s]{geometry}'
+                                 % ','.join(geometry))
+
+    # A class's \maketitle knows a title, authors and a date, and no more;
+    # the subtitle and the institute are fitted in where they would sit on
+    # a deck's title page: under the title, and between the authors and the
+    # date.  The institutes are a line each -- \and only means anything
+    # among the authors.
+    variables['maketitletitle'] = variables['title']
+    if meta.get('subtitle'):
+        variables['maketitletitle'] += ('\\\\[0.5ex]\n\\large %s'
+                                        % meta['subtitle'])
+    lines = ['{\\normalsize %s}' % item
+             for item in as_list(meta.get('institute')) if item]
+    if variables['date']:
+        lines.append(str(variables['date']))
+    variables['maketitledate'] = '\\\\[1ex]\n'.join(lines)
+
     variables['documentclass'] = document_class(meta)
     # 'body' is the name a document's template knows it by; a deck's says
     # 'slides', and every custom template written so far says that too
     variables['slides'] = variables['body'] = slides
     return variables
+
+
+###########################################
+def babel_language(value):
+    """babel_language(object) -> str or None
+
+babel's name for the language a 'lang:' tag names, None for no tag at all.
+A tag it cannot place is reported and left out rather than handed to babel,
+which would stop the build over it.
+"""
+    if value is None or not str(value).strip():
+        return None
+    tag = str(value).strip().lower().replace('_', '-')
+    for key in (tag, tag.split('-')[0]):
+        if key in BABEL_LANGUAGES:
+            return BABEL_LANGUAGES[key]
+    if re.match(r'^[a-z]{4,}$', tag):
+        return tag                      # babel's own name, 'czech'
+    print("%s: warning: unknown lang '%s'; give babel's name for it"
+          " instead, e.g. 'lang: czech'" % (PROG, value), file=sys.stderr)
+    return None
 
 
 ###########################################
@@ -3564,24 +3649,71 @@ no frames, so no slide level, and a footnote is one per document.
     top_level = 'section'
 
     def render_document(self, element):
+        """render_document(Document) -> str
+
+The top level in order, with what a slide block declares honoured for as
+far as the slide would have reached in a deck: to the next heading at the
+slide level or above it, the next block, or the next break.  So a lecture
+built as notes leaves out what its slides' 'ifnot: notes' leaves out, and
+its 'itemsep:' spaces the same lists.
+"""
         self.begin_document(element)
-        return ''.join(self.render(child) for child in element.children)
+        parts = []
+        wanted = True
+        for child in element.children:
+            level = heading_level(child)
+            kind = child.get_type()
+            if (level is not None and level <= self.slide_level) \
+                    or kind == 'ThematicBreak':
+                wanted, self._itemsep = True, None
+            elif kind == 'SlideMetadata':
+                wanted = self.slide_wanted(child.meta)
+                self._itemsep = (itemsep_lengths(child.meta.get('itemsep'))
+                                 if wanted else None)
+            if wanted:
+                parts.append(self.render(child))
+        self._itemsep = None
+        return ''.join(parts)
 
     def render_heading(self, element):
         title, command, label, starred = document_heading_attributes(
             self.render_title(element))
+        return self.sectioning(element.level, title, command, label, starred)
+
+    def sectioning(self, level, title, command=None, label=None,
+                   starred=False):
+        """sectioning(int, str, str, str, bool) -> str
+
+The sectioning command a heading of the level makes, unless a class on it
+names one; '#' is \\chapter or \\section, depending on the class.
+"""
         if command is None:
             first = DOCUMENT_SECTIONING.index(self.top_level)
-            depth = min(first + element.level - 1,
-                        len(DOCUMENT_SECTIONING) - 1)
+            depth = min(first + level - 1, len(DOCUMENT_SECTIONING) - 1)
             command = DOCUMENT_SECTIONING[depth]
         return '\\%s%s{%s}%s\n' % (command, '*' if starred else '', title,
                                     '\\label{%s}' % label if label else '')
 
     def render_slide_metadata(self, element):
-        print('%s: warning: a slide block means nothing in a document, and'
-              ' is left out' % PROG, file=sys.stderr)
-        return ''
+        # The block is a heading in another form, so it is one here too: its
+        # 'title:' at the slide level, after the 'section:' it opens, if it
+        # opens one.  'options:' are a frame's and have nowhere to go, as
+        # '{.fragile}' on a heading has not.  A block render_document() has
+        # dropped never reaches this.
+        meta = element.meta
+        parts = []
+        for level in ('part', 'section', 'subsection'):
+            if level in meta:
+                parts.append(self.sectioning(
+                    0, self.metadata_value(meta[level]), level))
+        label = scalar(meta['label']) if 'label' in meta else None
+        if 'title' in meta:
+            parts.append(self.sectioning(
+                self.slide_level, self.metadata_value(meta['title']),
+                label=label))
+        elif label:
+            parts.append('\\phantomsection\\label{%s}\n' % label)
+        return ''.join(parts)
 
     def render_link(self, element):
         if element.dest.startswith('#'):
@@ -3618,6 +3750,8 @@ ignored, so a heading moved over from a deck keeps working.
             starred = True
         elif token.startswith('#'):
             label = token[1:]
+        elif token.startswith('label='):
+            label = token[len('label='):]      # the deck's other spelling
 
     return title[:match.start()].rstrip(), command, label, starred
 

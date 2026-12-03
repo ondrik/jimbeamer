@@ -98,8 +98,8 @@ is why it is not the default. It wants the `minted` package (Debian:
 itself — nothing in the suite compiles a minted document — and a deck that
 leaves `highlighter` alone needs none of it.
 
-The template loads no `fontenc`, no `inputenc` and no `babel`, and `lang:` is
-not a key it reads. A deck with accented prose — `naïve`, `café`, `Köln` — compiles cleanly and looks right, but the glyphs are OT1 composites:
+The deck's template loads no `fontenc` and no `inputenc`, and `babel` only
+when `lang:` asks for it. A deck with accented prose — `naïve`, `café`, `Köln` — compiles cleanly and looks right, but the glyphs are OT1 composites:
 the PDF cannot be searched or copied out of, and an accented word is never
 hyphenated. One line of `@preamble` fixes both:
 
@@ -109,8 +109,9 @@ hyphenated. One line of `@preamble` fixes both:
 @end preamble
 ```
 
-Add `\usepackage[<language>]{babel}` as well for that language's hyphenation
-patterns, if your TeX has the language pack.
+For that language's hyphenation patterns, give `lang:` in the metadata —
+`lang: cs`, or babel's own name, `lang: czech` — if your TeX has the
+language pack. A document's template loads `fontenc` itself.
 
 **babel and TikZ.** Some languages — Czech and Slovak among them — make `-`
 an active character, and TikZ then cannot read a negative length:
@@ -118,8 +119,8 @@ an active character, and TikZ then cannot read a negative length:
 as zero`. TikZ ships a cure for exactly this, `\usetikzlibrary{babel}`, and
 it does not work in a deck: beamer reads a frame's body into tokens before
 the library can change what `-` means, so the same picture that it fixes in
-an `article` still fails in a frame. Disarm the shorthand once the document
-has begun instead:
+an `article` still fails in a frame. **`lang:` does this for you in a
+deck**; written by hand, disarm the shorthand once the document has begun:
 
 ```markdown
 @preamble
@@ -232,6 +233,7 @@ toc:      true
 | `section-titles` | `true` | a separator slide at each part, section and subsection |
 | `theme`, `colortheme`, `fonttheme` | `default` | `\usetheme` and friends |
 | `fontfamily` | `lmodern` | emitted as `\usepackage{...}`, so it must name a package |
+| `lang` | — | the language, as a tag (`cs`, `en-GB`) or babel's own name (`czech`): loads babel for its hyphenation and its words |
 | `fontsize`, `aspectratio`, `classoption` | — | `\documentclass` options, after the unconditional `dvipsnames`; e.g. `fontsize: 10pt`, `aspectratio: 169` |
 | `handout` | `false` | empty `\xpause`, and with it `\pausex`, so every frame is one page |
 | `header-includes` | empty | LaTeX injected last in the preamble, so it overrides everything above; a `@preamble` block in the deck is usually the easier place to write it |
@@ -1012,7 +1014,7 @@ except what only makes sense on a slide:
 | `{#label}` labels the frame | `{#label}` is a `\label`, and `[text](#label)` a `\hyperref` to it |
 | `{.section}`, `{.part}` open a level and its separator slide | `{.part}`, `{.chapter}`, `{.section}`, ... name the level outright; `{.unnumbered}` makes it `\section*` |
 | `{.fragile}` and the other frame options | ignored |
-| a `===` slide block | reported, and left out |
+| a `===` slide block | a heading at the slide level: its `title:` the title, its `label:` a `\label`, a `section:` in it a `\section` first; `if:`/`ifnot:` drop what the slide would hold, up to the next heading at the slide level; `itemsep:` spaces its lists; `options:` is ignored |
 | `---` starts a slide | a horizontal rule |
 | a footnote is set again on a later slide | one footnote per document; a later reference is its mark |
 | `\pausex` | nothing |
@@ -1023,6 +1025,7 @@ Two keys belong to documents only:
 |---|---|---|
 | `documentclass` | `beamer` | anything else is a document, with the template for one |
 | `top-level` | `chapter` or `section`, by class | what `#` opens: `part`, `chapter` or `section` |
+| `geometry` | — | the page, as `geometry`'s options: `margin=2cm`, or a list, `[a4paper, margin=2cm]` |
 
 **The abstract** is written in the body, as `@abstract ... @end abstract`,
 and is lifted out to its place after the title wherever it stands — as
@@ -1036,11 +1039,15 @@ rather than read. In a deck `@abstract` is left alone: it is beamer's own
 abstract environment, where it is written, like any other directive.
 
 `title`, `author`, `date`, `titlepage` (now `\maketitle`), `toc` (now
-`\tableofcontents`), `fontsize`, `classoption`, `fontfamily`, the
-highlight keys and `header-includes` mean what they mean for a deck; the
-footline's short forms, the themes, `aspectratio` and `section-titles` mean
-nothing here. `@if notes ... @end if` with `-V notes=true` is one way to
-keep a deck and its notes in one file.
+`\tableofcontents`), `fontsize`, `classoption`, `fontfamily`, `lang`, the
+highlight keys and `header-includes` mean what they mean for a deck.
+`\maketitle` has no place for a subtitle or an institute, so `subtitle`
+is set under the title and each `institute` on a line of its own between
+the authors and the date, where a deck's title page has them. The
+footline's short forms, the themes, `aspectratio` and `section-titles`
+mean nothing here, and are ignored without a word, as `geometry` is in a
+deck: one file may be built as both. `@if notes ... @end if` with `-V
+notes=true`, or `ifnot: notes` on a slide, is how the two differ.
 
 The template is `article.tex.tpl`, and it loads `beamerarticle`, beamer's
 own package for exactly this: `@columns`, `@block`, `@theorem`, `\alert`
