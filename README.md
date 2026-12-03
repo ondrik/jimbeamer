@@ -511,14 +511,16 @@ knows, for the common environments, that `block`-likes take `{title}` and
 `[title]`; an unlisted environment still works, you just write the brackets
 yourself.
 
-Three things close a directive: `@end` (optionally naming what it closes), the
+Four things close a directive: `@end` (optionally naming what it closes), the
 same name again for `@column`, so a row of columns needs no `@end` between
-them, and any heading. The second of those unwinds like the first: a
-`@column` closes the previous column *and* whatever is still open inside it,
-so a `@center` in the first column does not have to be ended by hand. A `---` break does **not**: it is swallowed into the
-environment and set as a horizontal rule, the untitled frame it should have
-started never appears, and what follows lands inside the environment too.
-Write the `@end` first, and name what it closes. `@end name` closes
+them, any heading, and a `---` break that starts a slide. The second of those
+unwinds like the first: a `@column` closes the previous column *and* whatever
+is still open inside it, so a `@center` in the first column does not have to
+be ended by hand. A heading or a break closes everything open, since a slide
+is as far as an environment reaches. A `---` inside a list item is a rule in
+the item, as it always was, and closes nothing; and a `---` straight under a
+line of text is that line's underline, which makes it a heading rather than a
+break. Write the `@end` first, and name what it closes. `@end name` closes
 everything still open inside it, as `</ul>` does in HTML — in the example
 below one `@end columns` closes the open column as well.
 
@@ -596,7 +598,8 @@ is `@ifnot handout`, and `@ifnot !handout` is `@if handout`.
 
 The branch not taken is not rendered at all, so nothing in it is reported
 and nothing in it reaches the output. Like every other directive, these are
-closed by `@end` (`@end if`, `@end ifnot`) and by any heading — which means
+closed by `@end` (`@end if`, `@end ifnot`), by any heading and by a `---`
+break — which means
 a conditional lives inside a slide rather than spanning several. `@if` with
 no variable named is reported on stderr.
 
@@ -635,13 +638,17 @@ slide in the handout:
   conditional the heading closed.
 
 `@note`, `@alert`, `@only`, `@uncover`, `@visible` and `@invisible` emit
-`\note{...}` and friends rather than an environment. **The argument on the
-directive line is discarded** — `@note remember this` loses "remember this" —
-so only the overlay survives and the text goes on the lines below:
+`\note{...}` and friends rather than an environment. A macro has no title,
+so text on the directive line is where its argument begins, Markdown and
+all, and the lines below continue it; options go in brackets, as LaTeX:
 
 ```markdown
-@note
-remember to thank the **organisers**
+@note remember to thank the **organisers**
+and the student volunteers
+@end note
+
+@note[item]
+a note set as an item of the notes page
 @end note
 ```
 
@@ -1116,10 +1123,11 @@ The ones that have actually cost time:
   Otherwise it is not metadata at all, silently.
 * **Most LaTeX errors are not echoed by `--pdf`** — read the log it names, or
   pass `--verbose-latex`.
-* **`-V` reaches template variables too**, which is mostly a feature, but
-  `-V slides=...` replaces the entire body of your deck and
-  `-V classoptions=...` replaces the computed `\documentclass` options. Set
-  `classoption`, `aspectratio` and `fontsize` instead.
+* **`-V` reaches template variables too**, which is mostly a feature —
+  except for the ones jimbeamer computes: `-V slides=...`,
+  `-V classoptions=...` and the flags such as `-V toc=...` set the metadata
+  key, never the computed LaTeX. For the class options, set `classoption`,
+  `aspectratio` and `fontsize`.
 * **Any line starting with `@` and a letter is a directive**, even mid
   paragraph: `@home tonight` opens an environment called `home`. Reflow the
   line so the `@` is not first.
@@ -1175,8 +1183,6 @@ Known gaps, kept in full in [`TODO.md`](https://github.com/ondrik/jimbeamer/blob
   colours them through pygments.
 * `filecolor`, `citecolor`, `titlegraphic` and `logo` parse and
   are discarded.
-* A multi-line `title` leaks its `\\` into the footline; give an explicit
-  `short-title` until that is fixed.
 
 ### Coming from pandoc
 
