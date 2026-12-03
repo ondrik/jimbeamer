@@ -69,7 +69,10 @@ jobs:
       # the converter's default font.  ulem, which underlines links, is in
       # plain-generic rather than any of the latex-* collections; the
       # template copes without it, and this is here so that the compile
-      # tests exercise the branch a reader actually gets.
+      # tests exercise the branch a reader actually gets.  Czech and TikZ
+      # are for 'lang: cs', whose '-' breaks a negative TikZ length in a
+      # frame unless the deck disarms it: the test of that skips without
+      # them, and a skip fails this job.
       - name: Install TeX and vim
         run: |
           sudo apt-get update
@@ -81,7 +84,9 @@ jobs:
             texlive-latex-recommended \
             texlive-latex-extra \
             texlive-fonts-recommended \
-            texlive-plain-generic
+            texlive-plain-generic \
+            texlive-pictures \
+            texlive-lang-czechslovak
 
       - name: Install
         run: pip install -e '.[test]'
