@@ -167,6 +167,15 @@ LATEX_ESCAPES = {
 # '\*' on the other hand is just an asterisk.
 LATEX_SPECIALS = set('#$%&_{}')
 
+# The aspect ratios beamer knows, as its option spells them: '169' is 16:9
+# and '141' is 1.41:1.  Any other number gets no error from it and a page
+# of a size nobody asked for -- 969 made one 2902pt wide.
+BEAMER_ASPECT_RATIOS = ('2013', '1610', '169', '149', '141', '54', '43',
+                        '32')
+ASPECT_RATIO_NAMES = {'2013': '20:13', '1610': '16:10', '169': '16:9',
+                      '149': '14:9', '141': '1.41:1', '54': '5:4',
+                      '43': '4:3', '32': '3:2'}
+
 # Classes recognized in a frame's attribute list, '# Title {.fragile}'.
 FRAME_OPTIONS = ('fragile', 'plain', 'allowframebreaks', 'shrink', 'squeeze',
                  'noframenumbering', 't', 'b', 'c')
@@ -418,6 +427,12 @@ QUOTE_OPENS_AFTER = set(' \t\n([{<' '‘“–—-/')
 # first non-blank character being a '%' goes; an escaped '\%' does not match,
 # since the line then starts with a backslash.
 COMMENT_LINE_RE = re.compile(r'[ \t]*%')
+
+# A line an HTML comment opens, '<!-- note -->', which is stripped the same
+# way through the line that closes it.  It is what CommonMark would have
+# made an HTML block of, and dropped anyway -- but a block interrupts a list,
+# and this is a note.
+HTML_COMMENT_OPEN_RE = re.compile(r'[ \t]*<!--')
 
 # Environments whose contents are taken literally: the other place, beside
 # a fenced code block, where a leading '%' is content rather than a comment.
@@ -1207,6 +1222,13 @@ Removes whole-line '%' comments before marko sees them, so that a note to
 yourself never reaches the output at all.  A line counts as a comment when
 its first character other than whitespace is a '%'.
 
+An HTML comment is removed the same way when one opens the line: every
+line from there through the one holding the '-->', whole, as CommonMark
+would have taken them into an HTML block and the renderer dropped them.
+Left as a block, it ended the list it was written in, so '* one', a
+comment, '* two' made two lists.  The lines inside are not scanned: a
+fence in a commented-out slide is commented out too.
+
 The line is removed rather than blanked: a blank line would end a paragraph
 and make a list loose, so blanking would let a comment change the slide
 around it.  Line numbers therefore shift, which nothing reports on yet.
@@ -1219,11 +1241,19 @@ is also left alone -- it would be too easy to eat the rest of an
 """
     kept = []
     scanner = LiteralScanner()
+    in_html_comment = False
 
     for line in text.splitlines(keepends=True):
-        if not scanner.feed(line) and COMMENT_LINE_RE.match(line):
-            continue            # a comment: drop it
-        kept.append(line)
+        if in_html_comment:
+            in_html_comment = '-->' not in line
+            continue
+        if scanner.feed(line):
+            kept.append(line)
+        elif HTML_COMMENT_OPEN_RE.match(line):
+            opened = line.index('<!--') + len('<!--')
+            in_html_comment = '-->' not in line[opened:]
+        elif not COMMENT_LINE_RE.match(line):
+            kept.append(line)
 
     return ''.join(kept)
 
@@ -1421,8 +1451,9 @@ and so on.
     options = [] if document else ['dvipsnames']
     if meta.get('fontsize'):
         options.append(str(meta['fontsize']))
-    if meta.get('aspectratio') and not document:
-        options.append('aspectratio=%s' % meta['aspectratio'])
+    ratio = aspect_ratio(meta.get('aspectratio'))
+    if ratio and not document:
+        options.append('aspectratio=%s' % ratio)
     options.extend(str(option) for option in as_list(meta.get('classoption')))
     variables['classoptions'] = ','.join(options)
 
@@ -1532,6 +1563,37 @@ and so on.
     # 'slides', and every custom template written so far says that too
     variables['slides'] = variables['body'] = slides
     return variables
+
+
+###########################################
+def aspect_ratio(value):
+    """aspect_ratio(object) -> str or None
+
+beamer's spelling of an aspect ratio, None for none or one it does not know.
+
+'aspectratio: 16:9' is what people write, and YAML 1.1 reads it as a
+number in base 60 -- 16 * 60 + 9 = 969 -- so a number beamer does not know
+is read back that way before it is given up on.  Quoted, '16:9' and
+'16/9' are taken apart as written.  Whatever is left over is reported and
+left out, so the deck gets beamer's default, 4:3, rather than a page
+nobody asked for.
+"""
+    if value is None or isinstance(value, bool) or value == '':
+        return None
+    # '1.41:1' is how beamer's manual writes the one that is not a pair of
+    # whole numbers
+    written = re.sub(r':1$', '', str(value).strip().lower())
+    candidates = [re.sub(r'[\s:/.x]', '', written)]
+    if isinstance(value, int) and value >= 60:
+        candidates.append('%d%d' % divmod(value, 60))
+    for candidate in candidates:
+        if candidate in BEAMER_ASPECT_RATIOS:
+            return candidate
+    print("%s: warning: aspectratio %s is not one beamer knows, and is left"
+          ' out; known: %s' % (PROG, value, ', '.join(
+              '%s (%s)' % (ratio, ASPECT_RATIO_NAMES[ratio])
+              for ratio in BEAMER_ASPECT_RATIOS)), file=sys.stderr)
+    return None
 
 
 ###########################################
