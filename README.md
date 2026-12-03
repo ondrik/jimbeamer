@@ -1014,7 +1014,7 @@ except what only makes sense on a slide:
 | `{#label}` labels the frame | `{#label}` is a `\label`, and `[text](#label)` a `\hyperref` to it |
 | `{.section}`, `{.part}` open a level and its separator slide | `{.part}`, `{.chapter}`, `{.section}`, ... name the level outright; `{.unnumbered}` makes it `\section*` |
 | `{.fragile}` and the other frame options | ignored |
-| a `===` slide block | a heading at the slide level: its `title:` the title, its `label:` a `\label`, a `section:` in it a `\section` first; `if:`/`ifnot:` drop what the slide would hold, up to the next heading at the slide level; `itemsep:` spaces its lists; `options:` is ignored |
+| a `===` slide block | an error: there are no slides to declare, and the conversion stops with no output |
 | `---` starts a slide | a horizontal rule |
 | a footnote is set again on a later slide | one footnote per document; a later reference is its mark |
 | `\pausex` | nothing |
@@ -1046,8 +1046,9 @@ is set under the title and each `institute` on a line of its own between
 the authors and the date, where a deck's title page has them. The
 footline's short forms, the themes, `aspectratio` and `section-titles`
 mean nothing here, and are ignored without a word, as `geometry` is in a
-deck: one file may be built as both. `@if notes ... @end if` with `-V
-notes=true`, or `ifnot: notes` on a slide, is how the two differ.
+deck: one file may be built as both, as long as it writes its slides as
+headings. `@if notes ... @end if` with `-V notes=true` is how the two
+differ.
 
 The template is `article.tex.tpl`, and it loads `beamerarticle`, beamer's
 own package for exactly this: `@columns`, `@block`, `@theorem`, `\alert`

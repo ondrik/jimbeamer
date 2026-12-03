@@ -1948,76 +1948,37 @@ def test_a_footnote_is_one_per_document(render_document):
     assert '[frame]' not in body
 
 
-def test_a_slide_block_in_a_document_is_a_heading(render_document, capsys):
-    """The block is a heading in another form, in a document as in a deck,
-so the notes built from a lecture keep its slides' titles."""
-    body = render_document('# A\n\n===\ntitle: S\nlabel: s\n'
-                           'options: [t]\n---\n\nafter\n')
-    assert '\\section{A}\n\\section{S}\\label{s}\nafter' in body
-    assert '[t]' not in body
-    assert capsys.readouterr().err == ''
+@pytest.mark.parametrize('block, named', [
+    pytest.param('title: Why **it** grows\nlabel: g\n',
+                 " titled 'Why \\textbf{it} grows'", id='title'),
+    pytest.param('label: g\n', " labelled 'g'", id='label'),
+    pytest.param('ifnot: notes\n', '', id='neither'),
+])
+def test_a_slide_block_in_a_document_is_an_error(render_document, block,
+                                                  named):
+    """A document has no slides, so what the block says would be lost --
+its title, or an 'ifnot:' meant to leave the slide out."""
+    with pytest.raises(SystemExit) as caught:
+        render_document('# A\n\n===\n%s---\n\nafter\n' % block)
+    assert str(caught.value) == (
+        "jimbeamer: a '===' slide block%s in a document; a document has no"
+        ' slides -- write a heading instead' % named)
 
 
-def test_a_slide_block_heads_at_the_slide_level(render_document):
-    body = render_document('# A\n\n===\nsection: Part\ntitle: S\n---\n\n'
-                           'x\n', slide_level=2)
-    assert '\\section{Part}\n\\subsection{S}\nx' in body
+def test_a_slide_block_in_a_document_writes_nothing(tmp_path, script):
+    """The command fails, and leaves no half-written output behind."""
+    source = tmp_path / 'notes.md'
+    source.write_text('---\ndocumentclass: article\n---\n\n'
+                      '===\ntitle: S\n---\n\nx\n', encoding='utf-8')
+    target = tmp_path / 'notes.tex'
+    done = run(script, str(source), '-o', str(target))
+    assert done.returncode != 0
+    assert "slide block titled 'S' in a document" in done.stderr
+    assert not target.exists()
 
 
-def test_a_slide_block_with_only_a_label_anchors_it(render_document):
-    body = render_document('===\nlabel: here\n---\n\nx\n')
-    assert body.startswith('\\phantomsection\\label{here}\nx')
-
-
-SLIDES_FOR_NOTES = """---
-documentclass: article
----
-
-# A
-
-===
-title: Screen only
-ifnot: notes
----
-
-* dropped from the notes
-
-## a subheading is still on that slide
-
-===
-title: Spaced
-itemsep: 2em
----
-
-* spaced
-* items
-
-# B
-
-* not spaced
-"""
-
-
-def test_a_slide_block_drops_its_slide_from_a_document(convert):
-    """As far as the slide would reach in a deck: to the next heading at
-the slide level, not to the next heading of any level."""
-    notes = convert(SLIDES_FOR_NOTES, variable={'notes': 'true'})
-    assert 'Screen only' not in notes
-    assert 'dropped from the notes' not in notes
-    assert 'a subheading' not in notes
-    assert '\\section{Spaced}' in notes
-    assert '\\section{B}' in notes
-
-    screen = convert(SLIDES_FOR_NOTES)
-    assert '\\section{Screen only}' in screen
-    assert '\\subsection{a subheading is still on that slide}' in screen
-
-
-def test_a_slide_blocks_itemsep_reaches_its_lists_only(convert):
-    body = convert(SLIDES_FOR_NOTES).split('\\begin{document}')[1]
-    spaced, rest = body.split('\\section{B}')
-    assert '\\setlength{\\itemsep}{2em}' in spaced.split('Spaced')[1]
-    assert '2em' not in rest
+def test_a_slide_block_in_a_deck_is_still_a_slide(convert):
+    assert '\\begin{frame}{S}' in convert('===\ntitle: S\n---\n\nx\n')
 
 
 def test_conditionals_work_in_a_document(convert):
@@ -4887,13 +4848,6 @@ columns, a theorem, \\pausex, a listing, a footnote, a link to a label."""
         ```
 
         ![A figure](f.png){width=0.3}
-
-        ===
-        title: A slide, here a section
-        label: slide
-        ---
-
-        Back to [the slide](#slide).
     """ % documentclass), script)
     errors = [line for line in log.splitlines() if line.startswith('!')]
     assert errors == [], '\n'.join(errors)
