@@ -16,6 +16,7 @@ import importlib.resources
 import marko
 import marko.block
 import marko.ext.footnote
+import marko.ext.gfm.elements
 import marko.helpers
 import marko.inline
 import os
@@ -690,6 +691,21 @@ MACRO = r'\\[A-Za-z@]+\*?(?:\[[^\]\n]*\])?(?:' + BRACED + r')*'
 
 # A line holding nothing but macro calls, e.g. '\pausex' or '\medskip'.
 MACRO_LINE_RE = re.compile(r'[ \t]*(?:' + MACRO + r'[ \t]*)+$', re.MULTILINE)
+
+# A pipe table's columns, by the alignment the delimiter row's colons give:
+# as they are in a 'tabular', and as 'X' columns of a 'tabularx' when the
+# table is too wide for its text not to wrap.
+TABLE_COLUMNS = {None: 'l', 'left': 'l', 'center': 'c', 'right': 'r'}
+TABLE_WRAP_COLUMNS = {
+    None: '>{\\raggedright\\arraybackslash}X',
+    'left': '>{\\raggedright\\arraybackslash}X',
+    'center': '>{\\centering\\arraybackslash}X',
+    'right': '>{\\raggedleft\\arraybackslash}X',
+}
+
+# How wide a pipe table's row may be in the source before its text wraps,
+# pandoc's 'columns' default.
+TABLE_WRAP_WIDTH = 72
 
 # The start of a LaTeX environment, '\begin{tabularx}'.
 BEGIN_ENV_RE = re.compile(r'[ \t]*\\begin\{([A-Za-z@*]+)\}')
@@ -2191,6 +2207,12 @@ minimum.
 
         previous = source.match
         try:
+            # A pipe table directly under a line of text, as GitHub reads
+            # it.  Table.match moves the source on past the header when it
+            # succeeds, so it is put back for the block loop to match again.
+            if source.parser.block_elements['Table'].match(source):
+                source.reset()
+                return True
             if not source.parser.block_elements['List'].match(source):
                 return False
             _, bullet, _, tail = source.parser.block_elements[
@@ -2858,7 +2880,23 @@ The elements above, as an extension to register with marko.
                   # definitions where a reference can find them
                   marko.ext.footnote.Document,
                   FootnoteDef, marko.ext.footnote.FootnoteRef,
-                  UnknownFootnote])
+                  UnknownFootnote,
+                  # GFM's pipe tables, and nothing else of GFM: its
+                  # strikethrough and autolinks are ours to decide
+                  marko.ext.gfm.elements.Table,
+                  marko.ext.gfm.elements.TableRow,
+                  marko.ext.gfm.elements.TableCell])
+
+
+###########################################
+def table_row_width(row):
+    """table_row_width(TableRow) -> int
+
+How wide a pipe table's row is as written, padding and all: marko empties
+a cell's text once it has parsed it, but keeps where the row was.
+"""
+    start, end = row.source_span
+    return end - start
 
 
 ###########################################
@@ -3048,6 +3086,7 @@ renderer instance, and reports what the whole tree shows to be wrong.
         self._footnotes = {}            # label -> its number, once set
         self._footnote_count = 0
         self._in_title = 0
+        self._in_table_cell = False
         self.check_footnotes_are_used(element)
 
     def render_document(self, element):
@@ -3452,6 +3491,49 @@ standing for every level below those named.
             body = '{[}' + body[1:]
         return '\\item %s' % body
 
+    def render_table(self, element):
+        """render_table(Table) -> str
+
+A pipe table, as a 'tabular' ruled the booktabs way, centred.  The colons
+of the delimiter row align the columns, and a column with none is 'l', as
+in pandoc.  When a row of the source is wider than TABLE_WRAP_WIDTH the
+table is a 'tabularx' across the line instead, its columns 'X' so that
+the text wraps -- what pandoc does with 'p{...}' columns, without the
+sums.  A header that is all blank is left out, rules and all.
+"""
+        wide = any(table_row_width(row) > TABLE_WRAP_WIDTH
+                   for row in element.children)
+        columns = ''.join(
+            (TABLE_WRAP_COLUMNS if wide else TABLE_COLUMNS)[cell.align]
+            for cell in element.head.children)
+
+        rows = [self.render(row) for row in element.children]
+        head = rows.pop(0)
+        if any(cell.children for cell in element.head.children):
+            rows = [head, '\\midrule\n'] + rows
+
+        if wide:
+            begin = '\\begin{tabularx}{\\textwidth}{%s}\n' % columns
+            end = '\\end{tabularx}\n'
+        else:
+            begin = '\\begin{tabular}{%s}\n' % columns
+            end = '\\end{tabular}\n'
+        return ('\\begin{center}\n' + begin + '\\toprule\n' + ''.join(rows)
+                + '\\bottomrule\n' + end + '\\end{center}\n')
+
+    def render_table_row(self, element):
+        return ' & '.join(self.render(cell)
+                          for cell in element.children) + ' \\\\\n'
+
+    def render_table_cell(self, element):
+        # A bare '&' would end the cell early, so in a cell it is the
+        # character; '\&' already was, and LaTeX written out is untouched.
+        self._in_table_cell = True
+        try:
+            return self.render_children(element).strip()
+        finally:
+            self._in_table_cell = False
+
     def render_quote(self, element):
         return '\\begin{quote}\n%s\\end{quote}\n' % self.render_children(element)
 
@@ -3634,7 +3716,10 @@ inside a dropped branch says nothing either.
     ####################
 
     def render_raw_text(self, element):
-        return self.smarten(element.children)
+        text = self.smarten(element.children)
+        if self._in_table_cell:
+            text = text.replace('&', '\\&')
+        return text
 
     def smarten(self, text):
         """smarten(str) -> str

@@ -162,6 +162,12 @@ ifnot: handout
 
 * a slide the handout leaves out, by the block that declares it[^screen]
 
+# A pipe table
+| Tool   | Kind          | Paths  |
+|:-------|:-------------:|-------:|
+| KLEE   | symbolic & co | $2^{8}$ |
+| `angr` | concolic      | 17     |
+
 # Used materials from
 * Jan Strejček, Masaryk University
 * Michael Hicks, University of Maryland

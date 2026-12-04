@@ -2872,6 +2872,121 @@ def test_render_image(render):
 
 
 ###########################################
+# Pipe tables
+###########################################
+
+PIPE_TABLE = ('| Tool   | Kind     | Paths |\n'
+         '|:-------|:--------:|------:|\n'
+         '| KLEE   | symbolic |  1024 |\n'
+         '| `angr` | concolic |    17 |\n')
+
+
+def test_a_pipe_table_is_a_ruled_tabular(render):
+    assert render('# S\n\n' + PIPE_TABLE) == (
+        '\\begin{frame}{S}\n'
+        '\\begin{center}\n'
+        '\\begin{tabular}{lcr}\n'
+        '\\toprule\n'
+        'Tool & Kind & Paths \\\\\n'
+        '\\midrule\n'
+        'KLEE & symbolic & 1024 \\\\\n'
+        '\\texttt{angr} & concolic & 17 \\\\\n'
+        '\\bottomrule\n'
+        '\\end{tabular}\n'
+        '\\end{center}\n'
+        '\\end{frame}\n')
+
+
+def test_a_pipe_table_in_a_document(render_document):
+    body = render_document('# A\n\n' + PIPE_TABLE)
+    assert '\\begin{tabular}{lcr}' in body
+    assert 'KLEE & symbolic & 1024 \\\\' in body
+
+
+@pytest.mark.parametrize('delimiters, columns', [
+    pytest.param('|---|---|', 'll', id='no-colon-is-left'),
+    pytest.param('|:--|--:|', 'lr', id='left-and-right'),
+    pytest.param('|:-:|:--|', 'cl', id='centre'),
+])
+def test_the_colons_align_the_columns(render, delimiters, columns):
+    body = render('# S\n\n| a | b |\n%s\n| 1 | 2 |\n' % delimiters)
+    assert '\\begin{tabular}{%s}' % columns in body
+
+
+def test_a_wide_table_wraps(render):
+    """A row wider than pandoc's 72 columns would run off the slide as a
+'tabular'; as 'X' columns of a 'tabularx' its text wraps."""
+    long = 'word ' * 14
+    body = render('# S\n\n| a | b |\n|:--|:-:|\n| %s | x |\n' % long)
+    assert ('\\begin{tabularx}{\\textwidth}'
+            '{>{\\raggedright\\arraybackslash}X'
+            '>{\\centering\\arraybackslash}X}') in body
+    assert '\\end{tabularx}' in body
+    assert '\\begin{tabular}{' not in body
+
+
+def test_a_narrow_table_does_not_wrap(render):
+    body = render('# S\n\n' + PIPE_TABLE)
+    assert 'tabularx' not in body
+
+
+def test_a_blank_header_is_left_out(render):
+    body = render('# S\n\n|   |   |\n|---|---|\n| a | b |\n')
+    assert '\\toprule\na & b \\\\\n\\bottomrule' in body
+    assert '\\midrule' not in body
+
+
+@pytest.mark.parametrize('cell, expected', [
+    pytest.param('a & b', 'a \\& b', id='a-bare-ampersand'),
+    pytest.param('a \\& b', 'a \\& b', id='an-escaped-one-stays'),
+    pytest.param('$a \\| b$', '$a | b$', id='a-pipe-in-maths'),
+    pytest.param('`a \\| b`', '\\texttt{a | b}',
+                 id='a-pipe-in-code'),
+    pytest.param('**bold** and $x^2$', '\\textbf{bold} and $x^2$',
+                 id='inline-markdown'),
+    pytest.param('\\hlbl{a}', '\\hlbl{a}', id='raw-latex'),
+])
+def test_a_cell_is_inline_markdown(render, cell, expected):
+    body = render('# S\n\n| h | i |\n|---|---|\n| %s | z |\n' % cell)
+    assert '\n%s & z \\\\\n' % expected in body
+
+
+def test_an_ampersand_outside_a_table_is_left_alone(render):
+    """Passthrough as ever: a table's cells are the one exception."""
+    assert 'a & b' in render('# S\n\na & b\n\n' + PIPE_TABLE + '\nc & d\n')
+    assert 'c & d' in render('# S\n\n' + PIPE_TABLE + '\nc & d\n')
+
+
+def test_a_table_directly_under_text(render):
+    """GitHub reads a table even with no blank line above it."""
+    body = render('# S\n\nSome text\n' + PIPE_TABLE)
+    assert 'Some text\n' in body
+    assert '\\begin{tabular}{lcr}' in body
+    assert '| Tool' not in body
+
+
+@pytest.mark.parametrize('source', [
+    pytest.param('a | b\n\nc\n', id='a-pipe-in-prose'),
+    pytest.param('| a | b |\n| c | d |\n', id='no-delimiter-row'),
+    pytest.param('| a | b |\n|---|\n', id='delimiter-of-another-width'),
+])
+def test_what_is_not_a_table(render, source):
+    assert 'tabular' not in render('# S\n\n' + source)
+
+
+def test_short_and_long_rows_are_made_to_fit(render):
+    body = render('# S\n\n| a | b |\n|---|---|\n| 1 |\n| 2 | 3 | 4 |\n')
+    assert '1 &  \\\\\n2 & 3 \\\\\n' in body
+
+
+def test_both_templates_load_what_a_table_needs(template, article_template):
+    for package in ('booktabs', 'tabularx'):
+        assert '\\usepackage{%s}' % package in without_comments(template)
+        assert '\\usepackage{%s}' % package in \
+            without_comments(article_template)
+
+
+###########################################
 # Images and their attributes
 ###########################################
 
@@ -5133,6 +5248,16 @@ def test_compiles_everything_we_emit(tmp_path, script):
 
         # Display maths
         $$ x = y $$
+
+        # Pipe tables
+        | Tool   | Kind          | Paths |
+        |:-------|:-------------:|------:|
+        | KLEE   | symbolic & co |  1024 |
+        | `angr` | $\\|x\\|$       |    17 |
+
+        | Long | Text |
+        |------|------|
+        | A cell long enough that the row is wider than seventy-two characters | x |
     """)
     done, log = compile_latex(tmp_path, document, script)
     errors = [line for line in log.splitlines() if line.startswith('!')]
@@ -5236,6 +5361,10 @@ footnote, a link to a label."""
         if (x > 0) { y = 1; }
         ```
         @end columns
+
+        | Tool | Paths |
+        |:-----|------:|
+        | KLEE |  1024 |
 
         ![A figure](f.png){width=0.3}
     """ % documentclass), script)

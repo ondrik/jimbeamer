@@ -60,11 +60,11 @@ ten keys; what remains is small and mostly not worth doing.
 `\textbf{...}\par`. Needs grouping a heading with its following siblings,
 since Markdown gives no nesting.
 
-**Pipe tables.** No `render_table` at all, so a GFM table falls through to raw
-text. Marko's GFM elements supply the parsing; the work is the LaTeX side —
-column specifications, alignment, and deciding between `tabular` and
-`tabularx`. A deck can write `\begin{tabularx}` by hand meanwhile, which is
-what the example does.
+**A pipe table's caption.** Pipe tables are built (`render_table`), but
+pandoc's `: Caption` line under one is not read, and without a caption a
+document's table has no reason to float, so it does not. A caption would
+make it a `table` float in a document and give it a `\label` to reference,
+which is the same gap as the figures' above.
 
 **Syntax highlighting with listings.** `highlighter: minted` colours
 through Pygments and closes the gap against pandoc, so what is left here is
