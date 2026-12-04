@@ -73,7 +73,8 @@ near the top of `jimbeamer`:
 | `CONDITIONAL_DIRECTIVES` | `@if` and `@ifnot`, and which way each reads the variable -- and the slide keys of the same names, which keep or drop a whole slide |
 | `DIRECTIVE_ELSE_RE` | the `@else` that divides a conditional's branches |
 | `COMMAND_DIRECTIVES` | which emit `\name{...}` instead of an environment |
-| `DIRECTIVE_DEFAULT_ARGUMENTS` | `@columns` without arguments |
+| `SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES` | what a document refuses, besides any overlay |
+| `DIRECTIVE_DEFAULT_ARGUMENTS` | `@columns` and the block-likes without arguments |
 | `LISTINGS_LANGUAGES` | fence word to `listings` language |
 | `HIGHLIGHTERS` | `listings` or `minted`, and what `highlighter:` may say |
 | `LATEX_ESCAPES`, `URL_ESCAPES` | the two escape tables |
@@ -143,11 +144,28 @@ there is nothing to check and it is never reported.
 **A document is a deck with different headings.** `documentclass:`
 anything but `beamer` swaps in `DocumentRenderer`, a subclass that
 overrides only what frames decide -- `render_document`, `render_heading`,
-internal links, and where a footnote goes -- and `article.tex.tpl`, which
-loads `beamerarticle` so that what a deck may contain (columns, blocks,
-theorems, overlays) still means something on paper. The body is otherwise
-the same LaTeX, which is why the two templates must define the same
-macros. `$JIMBEAMER_TEMPLATE` is the deck's default only; `-t` is for both.
+internal links, and where a footnote goes -- and `article.tex.tpl`. The
+body is otherwise the same LaTeX, which is why the two templates must
+define the same macros. `$JIMBEAMER_TEMPLATE` is the deck's default only;
+`-t` is for both.
+
+**A document is an article and nothing else**, the user's words. Until
+#50 the template loaded `beamerarticle`, which made a deck's overlays
+mean something on paper -- \pause did nothing, columns stacked -- and
+the user asked for no overreach to slides instead. So the template loads
+nothing of beamer's (a test reads it for the word), and defines what an
+article can mean as well in its own terms: `amsthm` for every name in
+`BRACKET_TITLE_DIRECTIVES`, `tcolorbox` for the blocks and for `@note`,
+which `DocumentRenderer` makes an environment rather than `\note{...}`,
+and minipages for the columns. What only a slide means --
+`SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES`
+and any overlay by its shape -- is collected while rendering and reported
+all at once, then `sys.exit`. Code is never looked at, nor a branch of an
+`@if` not taken, which is how one source still builds as both. An overlay
+in running text is the start of the `RawText` *after* the macro, not part
+of it, and `a\\pause` reaches the renderer as `a\` and `\pause`; both are
+why the check lives in the inline renderers rather than in one regex over
+the source.
 A `===` slide block in a document is an error (`sys.exit`, so no
 output): the user asked for that rather than a heading made of its
 `title:`, since what it declares -- a slide -- does not exist there. What
