@@ -88,7 +88,8 @@ it) upquote. Only upquote is loaded conditionally; the rest the template
 pulls in unconditionally, and lmodern is the one a lean install is likeliest
 to lack — it is `fontfamily`'s default, and on Debian it lives in the
 `lmodern` package, which `texlive-base` only recommends. A document also
-wants amsthm and tcolorbox.
+wants amsthm, tcolorbox and paracol; on Debian the last two are in
+`texlive-latex-extra`.
 
 `highlighter: minted` is the one option that asks for more than LaTeX, which
 is why it is not the default. It wants the `minted` package (Debian:
