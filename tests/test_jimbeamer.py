@@ -2088,6 +2088,10 @@ SLIDE_ONLY_REFUSED = "jimbeamer: error: '%s' is for slides, and a document" \
     pytest.param('@onlyenv\na\n@end\n', '@onlyenv', id='slide-environment'),
     pytest.param('@itemize[<+->]\n* a\n@end\n', '[<+->]',
                  id='overlay-option-on-a-directive'),
+    pytest.param('Some [important]{.alert} text.\n', '{.alert}',
+                 id='alert-span'),
+    pytest.param('[x]{.hlrd .structure}\n', '{.structure}',
+                 id='slide-only-class-among-others'),
 ])
 def test_what_only_a_slide_means_is_refused_in_a_document(
         render_document, capsys, body, construct):
@@ -2143,6 +2147,23 @@ def test_what_only_a_slide_means_in_the_title_is_refused(convert, capsys):
         convert('---\ndocumentclass: article\ntitle: A \\alert{B}\n---\n\n'
                 '# A\n')
     assert SLIDE_ONLY_REFUSED % '\\alert' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('key, first, second', [
+    ('highlight', '==b==', '===b=='),
+    ('highlight-plus', '=+=b==', '=++=b=='),
+    ('highlight-minus', '=-=b==', '=--=b=='),
+])
+def test_a_highlight_writing_what_only_a_slide_means_is_refused(
+        convert, capsys, key, first, second):
+    """The highlight writes the macro, so it is refused as a typed one --
+here on the second level only, which the first does not reach (#57)."""
+    head = '---\ndocumentclass: article\n%s: hlbl, alert\n---\n\n' % key
+    assert convert(head + 'a %s c\n' % first)
+    with pytest.raises(SystemExit):
+        convert(head + 'a %s c\n' % second)
+    assert capsys.readouterr().err.splitlines() == [
+        SLIDE_ONLY_REFUSED % ('%s: alert' % key)]
 
 
 def test_what_only_a_slide_means_is_kept_in_a_deck(render):
