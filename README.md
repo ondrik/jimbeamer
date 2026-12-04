@@ -83,12 +83,12 @@ The Beamer preamble travels with the package, so there is nothing to put
 beside the command; `JIMBEAMER_TEMPLATE` points at one of your own.
 
 `--pdf` additionally needs a TeX installation with beamer, listings, lmodern,
-graphicx, color, xspace and (optionally, but do have it) upquote. Only upquote
-is loaded conditionally; the rest the template pulls in unconditionally, and
-lmodern is the one a lean install is likeliest to lack — it is `fontfamily`'s
-default, and on Debian it lives in the `lmodern` package, which `texlive-base`
-only recommends. If your deck writes tables, it needs tabularx too — the
-template does not load that for you either.
+graphicx, color, xspace, booktabs, tabularx and (optionally, but do have
+it) upquote. Only upquote is loaded conditionally; the rest the template
+pulls in unconditionally, and lmodern is the one a lean install is likeliest
+to lack — it is `fontfamily`'s default, and on Debian it lives in the
+`lmodern` package, which `texlive-base` only recommends. A document also
+wants amsthm and tcolorbox.
 
 `highlighter: minted` is the one option that asks for more than LaTeX, which
 is why it is not the default. It wants the `minted` package (Debian:
@@ -966,8 +966,54 @@ dropped where it stands.
 
 ### Tables
 
-There is no support for Markdown pipe tables — write the LaTeX, which is taken
-verbatim:
+A pipe table, as GitHub writes it, becomes a `tabular` ruled the booktabs
+way and centred:
+
+```markdown
+| Tool   | Kind     | Paths |
+|:-------|:--------:|------:|
+| KLEE   | symbolic |  1024 |
+| `angr` | concolic |    17 |
+```
+
+```latex
+\begin{center}
+\begin{tabular}{lcr}
+\toprule
+Tool & Kind & Paths \\
+\midrule
+KLEE & symbolic & 1024 \\
+\texttt{angr} & concolic & 17 \\
+\bottomrule
+\end{tabular}
+\end{center}
+```
+
+The colons of the second line align each column — `:--` left, `:-:`
+centred, `--:` right, and no colon left, as in pandoc. A cell is inline
+Markdown: maths, `code`, emphasis and raw LaTeX all work in it.
+
+* **A wide table wraps.** When a row is wider than 72 characters as you
+  wrote it (pandoc's `columns`), the table is a `tabularx` across the slide
+  instead, its columns `X` with the same alignment, so the text wraps
+  rather than running off the edge.
+* **A blank header** — every cell of the first row empty — is left out,
+  with its rule.
+* **`&` in a cell is the character.** Everywhere else a bare `&` is
+  passed to LaTeX like any other, but in a cell it would end the cell, so
+  it is escaped there. LaTeX written out, `\hlbl{a & b}`, is still
+  untouched.
+* **`|` ends a cell, even in maths or code**, because the row is split
+  before anything else is read — that is GitHub's rule. Write `\|` for one
+  that belongs to the cell: `$\|x\|$` is $|x|$. `\|` is then not LaTeX's
+  double bar; write `\Vert` for that.
+* A table may follow a line of text directly, with no blank line, as on
+  GitHub. A row with too few cells is padded, and one with too many cut
+  short.
+
+There is no caption, and in a document the table does not float. For
+anything a pipe table cannot say — spanning cells, rules of your own, a
+`p{3cm}` column — write the LaTeX, which is taken verbatim:
 
 ```markdown
 \begin{tabularx}{\textwidth}{lX}
@@ -975,12 +1021,12 @@ verbatim:
 \end{tabularx}
 ```
 
-and pull the package in yourself, since the template does not:
+The template loads booktabs and tabularx. Any other package goes in the
+preamble:
 
 ```markdown
 @preamble
-\usepackage{tabularx}
-\usepackage{booktabs}
+\usepackage{multirow}
 @end preamble
 ```
 
@@ -1189,7 +1235,7 @@ The ones that have actually cost time:
 
 Known gaps, kept in full in [`TODO.md`](https://github.com/ondrik/jimbeamer/blob/master/TODO.md):
 
-* **Pipe tables.** Write `tabularx` by hand.
+* **A table's caption.** Pandoc's `: Caption` line is not read.
 * **`##` as a beamer block.** A heading below the slide level is
   `\textbf{...}\par` today.
 * **Syntax highlighting.** Listings' monochrome bold keywords, where pandoc

@@ -30,6 +30,10 @@
 $babel
 $geometry
 \usepackage{graphicx}
+%% A pipe table is a tabular ruled the booktabs way, or a tabularx when its
+%% text has to wrap.
+\usepackage{booktabs}
+\usepackage{tabularx}
 \usepackage{xspace}
 
 %% \uline marks a link and \sout is what ~~this~~ becomes; ulem breaks

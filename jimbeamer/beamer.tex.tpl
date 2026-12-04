@@ -120,6 +120,10 @@
 \usepackage{$fontfamily}          % metadata: fontfamily
 \usepackage{color}
 \usepackage{graphicx}
+%% A pipe table is a tabular ruled the booktabs way, or a tabularx when its
+%% text has to wrap.
+\usepackage{booktabs}
+\usepackage{tabularx}
 \usepackage{xspace}
 %% metadata: lang, as babel's language, and '-' disarmed for TikZ's sake
 $babel

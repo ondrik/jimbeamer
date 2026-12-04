@@ -122,6 +122,10 @@ a line]{.hlgr}, and ==a highlight
 that wraps== too
 
 ![A caption](f.png){width=0.4}
+
+| Tool | Cell holding $x_t$ | `cell_code` |
+|:-----|:------------------:|------------:|
+| KLEE | a **bold** cell    | 1024        |
 """
 
 PROSE = """\
@@ -874,3 +878,24 @@ format detects as one written in it."""
 def test_the_readme_is_not_a_deck(detected):
     """The real one, which is where that was first noticed."""
     assert detected['README.md'] == 'markdown'
+
+
+@vim_needed
+@pytest.mark.parametrize('needle, group', [
+    pytest.param('Cell holding $x_t$', 'jimbeamerMath', id='maths-in-a-cell'),
+    pytest.param('`cell_code`', 'jimbeamerInlineCode', id='code-in-a-cell'),
+    pytest.param('a **bold** cell', 'markdownBold', id='bold-in-a-cell'),
+])
+def test_a_table_cell_is_coloured_as_inline(sample, needle, group):
+    assert group in groups_on(sample, needle)
+
+
+@vim_needed
+def test_a_table_is_not_a_heading(sample):
+    """The delimiter row is dashes under a line of text, the shape of a
+setext underline; the converter reads a table, and so must the colours."""
+    for needle in ('| Tool | Cell', '|:-----|'):
+        groups = groups_on(sample, needle)
+        assert not [group for group in groups
+                    if 'Heading' in group or 'H1' in group
+                    or 'H2' in group or 'Rule' in group], (needle, groups)

@@ -75,6 +75,7 @@ near the top of `jimbeamer`:
 | `COMMAND_DIRECTIVES` | which emit `\name{...}` instead of an environment |
 | `SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES` | what a document refuses, besides any overlay |
 | `DIRECTIVE_DEFAULT_ARGUMENTS` | `@columns` and the block-likes without arguments |
+| `TABLE_COLUMNS`, `TABLE_WRAP_COLUMNS`, `TABLE_WRAP_WIDTH` | a pipe table's column letters, and when it becomes a `tabularx` |
 | `LISTINGS_LANGUAGES` | fence word to `listings` language |
 | `HIGHLIGHTERS` | `listings` or `minted`, and what `highlighter:` may say |
 | `LATEX_ESCAPES`, `URL_ESCAPES` | the two escape tables |
@@ -251,6 +252,14 @@ a bare title as Markdown.
   a marker of its own cannot use that.
 - `parse_group` accepts a **named** group, which is how `Graphic` claims a
   whole image while only the alt text becomes children.
+- **Pipe tables are marko's GFM `Table`, `TableRow` and `TableCell`**,
+  registered alone: the rest of GFM (strikethrough, autolinks) would fight
+  ours. Two things about them are not obvious. marko empties a cell's
+  `inline_body` once it has parsed it, so anything that wants the text as
+  written -- the wrap test -- reads the row's `source_span` instead. And
+  `Table.match` moves the source past the header when it succeeds, so
+  `Paragraph.break_paragraph`, which asks it whether a table interrupts the
+  paragraph, has to `source.reset()` before saying yes.
 - Options reach the renderer as class attributes of a throwaway subclass
   (`make_markdown()`), because marko instantiates the renderer itself.
 
