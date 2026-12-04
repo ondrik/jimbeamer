@@ -1073,7 +1073,7 @@ dropped.
 | a `===` slide block | an error: there are no slides to declare, and the conversion stops with no output |
 | `---` starts a slide | a horizontal rule |
 | a footnote is set again on a later slide | one footnote per document; a later reference is its mark |
-| `@columns`, `@column 0.4` | minipages side by side, at the widths given, less a gap between them; a column cannot break across a page |
+| `@columns`, `@column 0.4` | `paracol`'s columns, which break across a page, at the widths given scaled to fill the line; inside a block, a note or another column, or with a width such as `4cm`, minipages side by side instead, which cannot break |
 | `@block`, `@alertblock`, `@exampleblock` | a box, with the title in a bar when there is one |
 | `@note` | a box titled "Note", in the text |
 | `@theorem`, `@lemma`, `@definition`, `@proof`, ... | `amsthm`'s, numbered on one counter |
@@ -1116,7 +1116,7 @@ looked at either.
 The template is `article.tex.tpl`. It loads nothing of beamer's: what a
 document can mean as well as a deck is defined there in an article's own
 terms — `amsthm` for the theorems, `tcolorbox` for the blocks and the
-note, minipages for the columns — and what it cannot is refused before
+note, `paracol` for the columns — and what it cannot is refused before
 LaTeX sees it. `-t` replaces the template for a document as for a deck;
 `JIMBEAMER_TEMPLATE` only replaces the deck's. A document template of your
 own needs the environments above, or a document using them will not

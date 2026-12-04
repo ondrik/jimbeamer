@@ -3907,6 +3907,7 @@ no frames, so no slide level, and a footnote is one per document.
 
     def forget_slide_only(self):
         """forget_slide_only() -> None: starts a document's list afresh."""
+        self._directive_depth = 0
         self._slide_only = []
         self._after_macro = None
         self._open_backslash = False
@@ -4011,6 +4012,34 @@ overlay specification that only a slide means.
         if element.kind == 'latex':
             self.check_latex(element.text)
 
+        ratios = None
+        if element.name == 'columns' and self._directive_depth == 0:
+            ratios = column_ratios(element)
+        self._directive_depth += 1
+        try:
+            if ratios:
+                return self.render_paracol(element, ratios)
+            return self.render_document_directive(element)
+        finally:
+            self._directive_depth -= 1
+
+    def render_paracol(self, element, ratios):
+        """render_paracol(Directive, list) -> str
+
+'@columns' as paracol's columns, which break across a page as a
+minipage cannot.  The widths become \\columnratio's fractions, scaled to
+fill the line: paracol gives the last column whatever the others leave,
+so three columns of 0.3 would otherwise be 0.3, 0.3 and 0.4.
+"""
+        columns = [child for child in element.children
+                   if child.get_type() == 'Directive']
+        bodies = [self.render_children(column) for column in columns]
+        return ('\\columnratio{%s}\n\\begin{paracol}{%d}\n%s\\end{paracol}\n'
+                % (','.join(ratios), len(columns),
+                   '\\switchcolumn\n'.join(bodies)))
+
+    def render_document_directive(self, element):
+        """render_document_directive(Directive) -> str"""
         if element.name != 'note':
             return super().render_directive(element)
 
@@ -4060,6 +4089,36 @@ overlay specification that only a slide means.
                 element.dest[1:],
                 self.marked(self.render_children(element), self.link_color))
         return super().render_link(element)
+
+
+###########################################
+def column_ratios(element):
+    """column_ratios(Directive) -> list or None
+
+The fractions of the line '@columns' gives its columns, as \\columnratio
+wants them -- scaled to add up to one, and written short -- or None when
+paracol cannot set them and the template's minipages have to.  That is
+when the columns are not all '@column' with a width that is a fraction of
+the line, '0.4' or '40%' ('4cm' says nothing of the line), or when there
+are fewer than two of them.  The caller sees to the other case paracol
+cannot take, which is being inside a box: a block, a note, a column.
+"""
+    widths = []
+    for child in element.children:
+        if child.get_type() == 'BlankLine':
+            continue
+        if child.get_type() != 'Directive' or child.name != 'column' \
+                or child.kind != 'friendly':
+            return None
+        fraction = relative_length(child.text)
+        if fraction is None or decimal.Decimal(fraction) <= 0:
+            return None
+        widths.append(decimal.Decimal(fraction))
+    if len(widths) < 2:
+        return None
+    total = sum(widths)
+    return [format(round(width / total, 4).normalize(), 'f')
+            for width in widths]
 
 
 ###########################################

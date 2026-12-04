@@ -2149,6 +2149,90 @@ def test_a_note_in_a_document_is_a_box(render_document, body, expected):
     assert expected in render_document('# A\n\n' + body)
 
 
+def test_columns_in_a_document_are_paracol(render_document):
+    body = render_document('# A\n\n@columns\n@column 0.4\nleft\n'
+                           '@column 60%\nright\n@end columns\n')
+    assert ('\\columnratio{0.4,0.6}\n\\begin{paracol}{2}\nleft\n\n'
+            '\\switchcolumn\nright\n\n\\end{paracol}\n') in body
+    assert '\\begin{columns}' not in body
+
+
+@pytest.mark.parametrize('widths, ratios', [
+    pytest.param(['0.5', '0.5'], '0.5,0.5', id='halves'),
+    pytest.param(['0.3', '0.3', '0.3'], '0.3333,0.3333,0.3333',
+                 id='scaled-to-fill'),
+    pytest.param(['0.2', '0.6'], '0.25,0.75', id='scaled-in-proportion'),
+    pytest.param(['30%', '0.6'], '0.3333,0.6667', id='a-percentage'),
+    pytest.param(['1', '1'], '0.5,0.5', id='whole-numbers'),
+])
+def test_column_widths_become_ratios(render_document, widths, ratios):
+    """paracol gives the last column what the others leave, so the widths
+are scaled to fill the line: three 0.3s would be 0.3, 0.3 and 0.4."""
+    columns = ''.join('@column %s\nx\n' % width for width in widths)
+    body = render_document('# A\n\n@columns\n%s@end columns\n' % columns)
+    assert '\\columnratio{%s}\n\\begin{paracol}{%d}' % (
+        ratios, len(widths)) in body
+
+
+@pytest.mark.parametrize('source', [
+    pytest.param('@columns\n@column 4cm\nx\n@column 0.5\ny\n@end columns\n',
+                 id='a-length-is-no-fraction'),
+    pytest.param('@columns\n@column{0.3\\textwidth}\nx\n@column 0.5\ny\n'
+                 '@end columns\n', id='latex-arguments'),
+    pytest.param('@columns\n@column\nx\n@column 0.5\ny\n@end columns\n',
+                 id='a-column-without-a-width'),
+    pytest.param('@columns\n@column 0.5\nx\n@end columns\n',
+                 id='one-column'),
+    pytest.param('@columns\ntext first\n@column 0.5\nx\n@column 0.5\ny\n'
+                 '@end columns\n', id='text-outside-a-column'),
+    pytest.param('@block T\n@columns\n@column 0.5\nx\n@column 0.5\ny\n'
+                 '@end columns\n@end block\n', id='inside-a-box'),
+    pytest.param('@note\n@columns\n@column 0.5\nx\n@column 0.5\ny\n'
+                 '@end columns\n@end note\n', id='inside-a-note'),
+])
+def test_columns_paracol_cannot_take_are_minipages(render_document, source):
+    """paracol fails inside a box and wants every width as a fraction of
+the line; the template's minipages take the rest."""
+    body = render_document('# A\n\n' + source)
+    assert 'paracol' not in body
+    assert '\\begin{columns}' in body
+
+
+def test_columns_inside_paracol_are_minipages(render_document):
+    """paracol cannot be nested: the outer columns break across pages, the
+inner ones are minipages."""
+    body = render_document(
+        '# A\n\n@columns\n@column 0.5\n@columns\n@column 0.5\nx\n'
+        '@column 0.5\ny\n@end columns\n@column 0.5\nz\n@end columns\n')
+    assert body.count('\\begin{paracol}') == 1
+    assert body.count('\\begin{columns}') == 1
+    assert body.index('\\begin{paracol}') < body.index('\\begin{columns}')
+
+
+def test_columns_under_an_if_are_still_paracol(render_document):
+    body = render_document('# A\n\n@if yes\n@columns\n@column 0.5\nx\n'
+                           '@column 0.5\ny\n@end columns\n@end if\n',
+                           yes=True)
+    assert '\\begin{paracol}{2}' in body
+
+
+def test_columns_in_a_list_are_paracol(render_document):
+    body = render_document('# A\n\n* item\n\n  @columns\n  @column 0.5\n'
+                           '  x\n  @column 0.5\n  y\n  @end columns\n')
+    assert '\\begin{paracol}{2}' in body
+
+
+def test_columns_in_a_deck_are_beamer_columns(render):
+    body = render('# A\n\n@columns\n@column 0.4\nx\n@column 0.6\ny\n'
+                  '@end columns\n')
+    assert '\\begin{columns}[T]' in body
+    assert 'paracol' not in body
+
+
+def test_the_document_template_loads_paracol(article_template):
+    assert '\\usepackage{paracol}' in without_comments(article_template)
+
+
 def test_a_note_in_a_deck_is_still_a_note(render):
     assert '\\note{%\nn\n\n}' in render('# A\n\n@note\nn\n@end\n')
 
@@ -5351,6 +5435,15 @@ footnote, a link to a label."""
         A note.
         @end
 
+        @block Columns in a box, which paracol cannot take
+        @columns
+        @column 0.5
+        minipage
+        @column 0.5
+        minipage too
+        @end columns
+        @end block
+
         @columns
         @column 0.5
         * left[^n]
@@ -5371,6 +5464,33 @@ footnote, a link to a label."""
     errors = [line for line in log.splitlines() if line.startswith('!')]
     assert errors == [], '\n'.join(errors)
     assert (tmp_path / 'deck.pdf').exists()
+
+
+@pdflatex_needed
+def test_a_long_column_breaks_across_pages(tmp_path, script):
+    """The reason for paracol: a minipage longer than what is left of the
+page overflows it, where paracol's column carries on over the next."""
+    paragraph = 'A sentence that fills a column of a page. ' * 6
+    long = '\n\n'.join([paragraph] * 40)
+    done, log = compile_latex(tmp_path, doc("""
+        ---
+        documentclass: article
+        ---
+
+        # Columns
+
+        @columns
+        @column 0.5
+        %s
+        @column 0.5
+        short
+        @end columns
+    """) % long, script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
+    assert 'Overfull \\vbox' not in log
+    pages = int(re.search(r'Output written .* \((\d+) pages', log).group(1))
+    assert pages >= 3
 
 
 def tex_has(*names):
