@@ -73,7 +73,7 @@ near the top of `jimbeamer`:
 | `CONDITIONAL_DIRECTIVES` | `@if` and `@ifnot`, and which way each reads the variable -- and the slide keys of the same names, which keep or drop a whole slide |
 | `DIRECTIVE_ELSE_RE` | the `@else` that divides a conditional's branches |
 | `COMMAND_DIRECTIVES` | which emit `\name{...}` instead of an environment |
-| `SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES` | what a document refuses, besides any overlay |
+| `SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES`, `OVERLAY_COMMANDS` | what a document refuses, and which commands an overlay is refused after |
 | `DIRECTIVE_DEFAULT_ARGUMENTS` | `@columns` and the block-likes without arguments |
 | `TABLE_COLUMNS`, `TABLE_WRAP_COLUMNS`, `TABLE_WRAP_WIDTH` | a pipe table's column letters, and when it becomes a `tabularx` |
 | `LISTINGS_LANGUAGES` | fence word to `listings` language |
@@ -165,9 +165,10 @@ gathers them, scaled to sum to one since paracol gives the last column
 whatever is left, and a `@columns` inside any other directive, or with a
 width like `4cm`, falls back to beamer's environment names, which the
 template defines as minipages side by side. What only a slide means --
-`SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES`
-and any overlay by its shape -- is collected while rendering and reported
-all at once, then `sys.exit`. Code is never looked at, nor a branch of an
+`SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES`,
+an overlay after one of `OVERLAY_COMMANDS` (beamer's list, so `\ldots<3>`
+is prose) or after any `\begin{...}` -- is collected while rendering
+and reported all at once, then `sys.exit`. Code is never looked at, nor a branch of an
 `@if` not taken, which is how one source still builds as both. An overlay
 in running text is the start of the `RawText` *after* the macro, not part
 of it, and `a\\pause` reaches the renderer as `a\` and `\pause`; both are

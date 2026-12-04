@@ -34,8 +34,6 @@ that a deck never did; `lang`, `geometry`, the subtitle and institute in
   breaks across a page, except inside a block, a note or another column,
   where paracol cannot go and the columns are minipages that cannot break.
   A box that holds a page's worth of columns has not been seen.
-* *Overlay-shaped text.* A document refuses `\cmd<2>` by its shape, so
-  prose such as `\ldots<3>` is refused too; nobody has written one.
 
 **The ignored metadata.** Five keys parse and are then discarded:
 
