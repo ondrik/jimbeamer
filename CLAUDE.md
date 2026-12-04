@@ -158,7 +158,13 @@ nothing of beamer's (a test reads it for the word), and defines what an
 article can mean as well in its own terms: `amsthm` for every name in
 `BRACKET_TITLE_DIRECTIVES`, `tcolorbox` for the blocks and for `@note`,
 which `DocumentRenderer` makes an environment rather than `\note{...}`,
-and minipages for the columns. What only a slide means --
+and `paracol` for the columns, written by `render_paracol()`. paracol
+fails inside a box (`Not in outer par mode`) and cannot nest, and wants
+every width as a fraction at `\begin{paracol}` -- so `column_ratios()`
+gathers them, scaled to sum to one since paracol gives the last column
+whatever is left, and a `@columns` inside any other directive, or with a
+width like `4cm`, falls back to beamer's environment names, which the
+template defines as minipages side by side. What only a slide means --
 `SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES`
 and any overlay by its shape -- is collected while rendering and reported
 all at once, then `sys.exit`. Code is never looked at, nor a branch of an

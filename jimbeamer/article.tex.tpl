@@ -10,8 +10,8 @@
 %% only a slide means -- \pause, \only, an overlay, \alert -- is an error
 %% the converter reports before LaTeX sees it.  What a deck has that an
 %% article can use as well is defined below in an article's terms:
-%% @theorem and kin by amsthm, @block and @note as boxes, @columns as
-%% minipages side by side.
+%% @theorem and kin by amsthm, @block and @note as boxes, @columns by
+%% paracol, or as minipages side by side where paracol cannot go.
 
 \documentclass[$classoptions]{$documentclass}
 
@@ -104,11 +104,16 @@ $minted
 \newtcolorbox{note}{jbbox, colframe=black!40, coltitle=black,
                     colbacktitle=black!10, title={Note}}
 
-%% @columns: minipages side by side, each half an em narrower than it says
-%% so that the widths a slide sums to \textwidth leave a gap between them,
-%% the room beamer finds in the slide's margins.  The option -- '[T]' and
-%% kin -- is accepted and ignored: every column is top-aligned.  A column
-%% cannot break across a page, which a slide's never needed to.
+%% @columns is paracol's, whose columns break across a page: the converter
+%% writes \columnratio and \begin{paracol} itself.  Where paracol cannot
+%% go -- inside a box, a block or another column, or for a width such as
+%% '4cm' that is no fraction of the line -- it writes beamer's environments
+%% instead, and these define them: minipages side by side, each half an em
+%% narrower than it says so that the widths a slide sums to \textwidth
+%% leave a gap between them, the room beamer finds in the slide's margins.
+%% The option -- '[T]' and kin -- is accepted and ignored: every column is
+%% top-aligned.  Such a column cannot break across a page.
+\usepackage{paracol}
 \newenvironment{columns}[1][]
   {\par\medskip\noindent\hbox to\textwidth\bgroup\ignorespaces}
   {\unskip\egroup\par\medskip}
