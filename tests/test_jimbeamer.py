@@ -2721,6 +2721,11 @@ def test_render_image(render):
     pytest.param('{height=0.5}', '[height=0.5\\textheight]',
                  id='height-against-the-slide'),
     pytest.param('{width=4cm}', '[width=4cm]', id='a-length-is-kept'),
+    # issue #48: as written, the '%' commented out ']{fig.png}'
+    pytest.param('{width=20%}', '[width=0.2\\textwidth]',
+                 id='percent-is-a-fraction'),
+    pytest.param('{height=50%}', '[height=0.5\\textheight]',
+                 id='percent-height'),
     pytest.param('{width=0.5 height=0.25}',
                  '[width=0.5\\textwidth,height=0.25\\textheight]',
                  id='two-keys-in-order'),
@@ -3116,10 +3121,28 @@ def test_directive_begin_stays_verbatim(render):
     pytest.param('.5', '{.5\\textwidth}', id='leading-dot'),
     pytest.param('4cm', '{4cm}', id='a-length-is-passed-through'),
     pytest.param('{0.3\\textwidth}', '{0.3\\textwidth}', id='explicit-braces'),
+    pytest.param('40%', '{0.4\\textwidth}', id='percent-is-a-fraction'),
 ])
 def test_directive_width(render, source, expected):
     body = render('# S\n\n@column %s\ntext\n@end\n' % source)
     assert '\\begin{column}%s' % expected in body
+
+
+@pytest.mark.parametrize('text, expected', [
+    pytest.param('0.3', '0.3', id='bare-number-as-written'),
+    pytest.param('20%', '0.2', id='percent'),
+    pytest.param('100%', '1', id='whole'),
+    pytest.param('150%', '1.5', id='more-than-whole'),
+    pytest.param('1000%', '10', id='no-exponent'),
+    pytest.param('33.3%', '0.333', id='decimal-percent'),
+    pytest.param('.5%', '0.005', id='leading-dot-percent'),
+    pytest.param('0%', '0', id='zero'),
+    pytest.param('4cm', None, id='a-length'),
+    pytest.param('%', None, id='percent-alone'),
+    pytest.param('20 %', None, id='space-before-percent'),
+])
+def test_relative_length(jimbeamer, text, expected):
+    assert jimbeamer.relative_length(text) == expected
 
 
 @pytest.mark.parametrize('name, expected', [
