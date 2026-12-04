@@ -417,6 +417,16 @@ Whether `line` is the fence that closes this one.
 # macro wrapped around the text, so the class is the macro name.
 SPAN_CLASS_RE = re.compile(r'\.([A-Za-z@][-\w@]*)')
 
+# What may stand between a span's braces: classes, '#id' and 'key=value',
+# at least one, separated by spaces.  Anything else is LaTeX, and stays
+# LaTeX: '\newcommand{\pair}[2]{(#1, #2)}' has a '[2]' followed by braces
+# and was read as a span, losing the definition (#56).  So an id begins
+# with a letter, or '[1]{#1}' would still be one, and '{}' is not a span.
+SPAN_ATTRIBUTE = (r'(?:\.[A-Za-z@][-\w@]*|#[A-Za-z][-\w:.]*'
+                  r'|[A-Za-z][-\w]*=(?:"[^"\n]*"|\'[^\'\n]*\'|[^\s"\'{}]+))')
+SPAN_ATTRIBUTES = r'[ \t]*%s(?:[ \t]+%s)*[ \t]*' % (SPAN_ATTRIBUTE,
+                                                   SPAN_ATTRIBUTE)
+
 # The highlights, by the sign between the opening '='s: '==plain==',
 # '=+=good==', '=-=bad=='.  Each is the metadata key that names its macros,
 # and what is used when the key is absent, written the way the key would
@@ -1957,7 +1967,9 @@ several, the first ends up outermost.
     # text is ever searched, so there is no blank line to run past.  The ']'
     # and the '{' stay adjacent, which is what keeps '[text](url) {x}' from
     # being read as one of these.
-    pattern = re.compile(r'\[((?:[^\[\]]|\\.)+)\]\{([^{}\n]*)\}')
+    # And the braces must hold an attribute list, SPAN_ATTRIBUTES.
+    pattern = re.compile(r'\[((?:[^\[\]]|\\.)+)\]\{(%s)\}'
+                         % SPAN_ATTRIBUTES)
     parse_children = True
     parse_group = 1
 

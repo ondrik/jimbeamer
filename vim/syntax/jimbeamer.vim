@@ -243,9 +243,15 @@ syn match jimbeamerStrike /\%(\~\)\@<!\~\~[^~ \t]\~\~\%(\~\)\@!/
 " As the highlight, the text may wrap; the ']' and the '{' stay adjacent.
 " '\]' inside, so a citation can go in one: '[\[Clarke 81\]]{.hlvio}'.
 " Without the escape alternative the contents stop at the first ']' and the
-" span is not a span at all.
-syn match jimbeamerSpan /\[\%(\\.\|\_[^]]\)\{-}\]{[^}\n]*}/
-      \ contains=jimbeamerSpanText,jimbeamerClass
+" span is not a span at all.  The braces must hold an attribute list --
+" classes, '#id', 'key=value' -- as the converter's SPAN_ATTRIBUTES asks,
+" or '\newcommand{\pair}[2]{(#1, #2)}' would be coloured as a span (#56).
+let s:attribute = '\%(\.[A-Za-z@][-A-Za-z0-9_@]*\|#\a[-A-Za-z0-9_:.]*'
+      \ . '\|\a[-A-Za-z0-9_]*=\%("[^"\n]*"\|''[^''\n]*''\|[^ \t"''{}\n]\+\)\)'
+exe 'syn match jimbeamerSpan /\[\%(\\.\|\_[^]]\)\{-}\]{[ \t]*'
+      \ . s:attribute . '\%([ \t]\+' . s:attribute . '\)*[ \t]*}/'
+      \ . ' contains=jimbeamerSpanText,jimbeamerClass'
+unlet s:attribute
 syn match jimbeamerSpanText /\[\zs\_[^]]\{-}\ze\]/ contained
 
 " An image with the attribute list jimbeamer reads.
