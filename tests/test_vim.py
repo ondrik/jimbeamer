@@ -463,6 +463,19 @@ would colour a commented-out slide as live code."""
 
 
 @vim_needed
+def test_braces_holding_no_attribute_list_are_not_a_span(tmp_path):
+    """The converter reads '[2]{(#1, #2)}' as LaTeX since #56; coloured as a
+span, the editor would still say otherwise."""
+    probed = run_vim(tmp_path,
+                     '# S\n\n\\newcommand{\\pair}[2]{(#1, #2)}\n\n'
+                     '\\newcommand{\\id}[1]{#1}\n\n'
+                     '[x]{.hlrd #here lang=en}\n')
+    assert 'jimbeamerSpan' not in groups_on(probed, '\\pair')
+    assert 'jimbeamerSpan' not in groups_on(probed, '\\id')
+    assert 'jimbeamerSpan' in groups_on(probed, '[x]{')
+
+
+@vim_needed
 def test_a_code_span_is_closed_by_a_run_of_its_own_length(tmp_path):
     """CommonMark's rule, and the one markdown.vim's own region broke: it
 closed a run of any length with the first backtick of the next run, so

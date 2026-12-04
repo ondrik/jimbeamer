@@ -892,7 +892,10 @@ wrapped — but the `]` and the `{` stay together, so `[text](url) {braces}` is
 not one of these. Brackets inside one may be written `\[` and `\]`, the
 ordinary escape — `[a span with \[Clarke 81\]]{.hlvio}` keeps them — since
 display maths wants the whole line and this is not it. `{[}` does *not* work
-here: the inner bracket stops the span being a span at all. Nothing checks that the macro exists; a typo surfaces
+here: the inner bracket stops the span being a span at all. The braces must
+hold an attribute list — classes, `#id`, `key=value`, only the classes
+counting — or the whole is LaTeX and passes through, which is what keeps
+`\newcommand{\pair}[2]{(#1, #2)}` a definition. Nothing checks that the macro exists; a typo surfaces
 as an undefined control sequence from LaTeX, and `--pdf` will not show you
 that error. The template predefines `\hlbl` (`blue`), `\hlgr`
 (`olive!50!green`), `\hlrd` (`red`), `\hlorg` (`Orange`), `\hlgrey`

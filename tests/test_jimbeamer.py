@@ -1899,6 +1899,24 @@ def test_span_without_a_class_is_just_the_text(render):
     assert 'plain' in render('# S\n\n[plain]{#anchor}\n')
 
 
+def test_span_with_a_key_and_a_value_is_still_a_span(render):
+    body = render('# S\n\n[x]{.hlrd lang=en}\n')
+    assert '\\hlrd{x}' in body
+    assert 'lang' not in body
+
+
+@pytest.mark.parametrize('latex', [
+    pytest.param('\\newcommand{\\pair}[2]{(#1, #2)}', id='issue-56'),
+    pytest.param('\\newcommand{\\id}[1]{#1}', id='an-id-of-a-digit'),
+    pytest.param('\\newcommand{\\nothing}[0]{}', id='empty-braces'),
+    pytest.param('\\renewcommand{\\x}[1]{x #1 .5}', id='prose-in-braces'),
+])
+def test_braces_holding_no_attribute_list_are_not_a_span(render, latex):
+    """'[2]{(#1, #2)}' was read as a span, and the definition reached LaTeX
+as '\\newcommand{\\pair}2' -- which compiles, and typesets '2ab' (#56)."""
+    assert latex in render('# S\n\n%s\n\n$x$\n' % latex)
+
+
 ###########################################
 # Links
 ###########################################
