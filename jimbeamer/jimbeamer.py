@@ -613,6 +613,44 @@ BRACKET_TITLE_DIRECTIVES = frozenset("""
 COMMAND_DIRECTIVES = frozenset(('note', 'alert', 'only', 'uncover', 'visible',
                                 'invisible'))
 
+# What only a slide means, refused in a document rather than passed on: a
+# document is an article and nothing else, and its template loads nothing
+# of beamer's, so each of these would be an 'Undefined control sequence' at
+# best.  The converter names them instead, every one, and writes nothing.
+# Overlays are the rest of the family, '\item<2>' and '@block<2>', and are
+# recognised by their shape rather than listed.  '\note' is here and '@note'
+# is not: a document makes a box of the directive, and has no command for
+# the raw spelling to reach.
+SLIDE_ONLY_COMMANDS = frozenset('''
+    pause pausex xpause only uncover visible invisible alt temporal onslide
+    action alert structure note againframe frametitle framesubtitle
+    framezoom beamerdefaultoverlayspecification setbeamertemplate
+    setbeamercolor setbeamerfont setbeamercovered setbeamersize usetheme
+    usecolortheme usefonttheme useinnertheme useoutertheme backupbegin
+    backupend
+'''.split())
+SLIDE_ONLY_ENVIRONMENTS = frozenset('''
+    frame onlyenv altenv overlayarea overprint actionenv visibleenv
+    uncoverenv invisibleenv
+'''.split())
+SLIDE_ONLY_DIRECTIVES = (SLIDE_ONLY_ENVIRONMENTS
+                         | (COMMAND_DIRECTIVES - {'note'}))
+
+# A beamer overlay specification as it follows a command or an environment
+# -- '<2->', '<+->', '<.(1)->', '<1-2|alert@2>' -- or opens an optional
+# argument, '[<+->]'.  Narrower than OVERLAY_RE, which only ever looks at a
+# directive's line: in running LaTeX a '<' may be a less-than, so to count
+# a specification has to hold a digit, a '+' or a '.'.
+OVERLAY_SPEC = r'<(?=[^<>\n]*[\d+.])[-+\d.,|()@ a-z]*>'
+OVERLAY_SPEC_RE = re.compile(OVERLAY_SPEC)
+OVERLAY_AFTER_RE = re.compile(r'(\\(?:begin\{[^{}\n]*\}|[A-Za-z@]+\*?))'
+                              r'(' + OVERLAY_SPEC + r')')
+OVERLAY_OPTION_RE = re.compile(r'\[' + OVERLAY_SPEC + r'\]')
+# One control sequence at a time, so that '\\pause' -- a line break, then
+# the word -- is read as TeX reads it and not as '\pause'.
+LATEX_TOKEN_RE = re.compile(r'\\(?:([A-Za-z@]+)|.)', re.DOTALL)
+LATEX_BEGIN_RE = re.compile(r'\\begin\{([^{}\n]*)\}')
+
 # The line that divides a conditional's two branches.  Alone on its line,
 # like '@end', since it is a marker rather than a directive with contents.
 DIRECTIVE_ELSE_RE = re.compile(r'[ \t]*@else[ \t]*$', re.MULTILINE)
@@ -637,7 +675,12 @@ SIBLING_DIRECTIVES = frozenset(('column',))
 # centres the columns against each other, so a short column of code ends up
 # floating in the middle beside a tall table.  Write '@columns[c]' for the
 # centred behaviour.
-DIRECTIVE_DEFAULT_ARGUMENTS = {'columns': '[T]'}
+#
+# A block-like takes its title as a mandatory argument, so '@block' with no
+# title has to say '{}': left out, beamer took the first word of the body
+# for the title, and so would the box a document makes of it.
+DIRECTIVE_DEFAULT_ARGUMENTS = {'columns': '[T]', 'block': '{}',
+                               'alertblock': '{}', 'exampleblock': '{}'}
 
 # A LaTeX macro call: \name, \name*, \name[opt]{arg}, \name{a}{b}.  Regular
 # expressions cannot count, so brace nesting is spelled out to three levels,
@@ -2410,6 +2453,8 @@ handed back as the string it was, which is what every value used to be.
         # hands over untouched.  Parsing it would cost a deck its line breaks:
         # marko reads the '\\\\' of 'Lecture 7\\\\The Rules' as one
         # escaped backslash and renders a single one, which is not a break.
+        if isinstance(markdown.renderer, DocumentRenderer):
+            markdown.renderer.check_latex(text)
         return text
 
     blocks = markdown.parse(text).children
@@ -3771,9 +3816,129 @@ no frames, so no slide level, and a footnote is one per document.
     #: the sectioning command '#' opens; set by make_markdown()
     top_level = 'section'
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.forget_slide_only()
+
+    def forget_slide_only(self):
+        """forget_slide_only() -> None: starts a document's list afresh."""
+        self._slide_only = []
+        self._after_macro = None
+        self._open_backslash = False
+
     def render_document(self, element):
         self.begin_document(element)
-        return ''.join(self.render(child) for child in element.children)
+        self.forget_slide_only()
+        body = ''.join(self.render(child) for child in element.children)
+        self.refuse_slide_only()
+        return body
+
+    ####################
+    # what only a slide means
+    ####################
+
+    def slide_only(self, construct, replacing=None):
+        """slide_only(str, str) -> None
+
+Notes a construct, to be reported at the end; in place of `replacing',
+when that was noted already, so '\\only<2>' is not also listed as '\\only'.
+"""
+        if construct in self._slide_only:
+            return
+        if replacing in self._slide_only:
+            self._slide_only[self._slide_only.index(replacing)] = construct
+        else:
+            self._slide_only.append(construct)
+
+    def refuse_slide_only(self):
+        """refuse_slide_only() -> None
+
+Reports every construct only a slide means and stops, if there was one.
+All of them at once, since fixing a document one error per run is slow,
+and nothing is written: what is left would not be what was meant.
+"""
+        if not self._slide_only:
+            return
+        for construct in self._slide_only:
+            print("%s: error: '%s' is for slides, and a document has none"
+                  % (PROG, construct), file=sys.stderr)
+        sys.exit('%s: a document cannot hold what only a slide means;'
+                 ' remove it, or keep it inside an @if' % PROG)
+
+    def check_latex(self, text):
+        """check_latex(str) -> None
+
+Looks through LaTeX written by hand for a command, an environment or an
+overlay specification that only a slide means.
+"""
+        for match in LATEX_TOKEN_RE.finditer(text):
+            if match.group(1) in SLIDE_ONLY_COMMANDS:
+                self.slide_only('\\' + match.group(1))
+        for match in LATEX_BEGIN_RE.finditer(text):
+            if match.group(1) in SLIDE_ONLY_ENVIRONMENTS:
+                self.slide_only('\\begin{%s}' % match.group(1))
+        for match in OVERLAY_AFTER_RE.finditer(text):
+            self.slide_only(match.group(1) + match.group(2))
+        for match in OVERLAY_OPTION_RE.finditer(text):
+            self.slide_only(match.group(0))
+
+    def render_raw_latex_environment(self, element):
+        name = BEGIN_ENV_RE.match(element.text).group(1)
+        if name not in VERBATIM_ENVIRONMENTS:
+            self.check_latex(element.text)
+        return super().render_raw_latex_environment(element)
+
+    def render_raw_latex_macro_line(self, element):
+        self.check_latex(element.text)
+        return super().render_raw_latex_macro_line(element)
+
+    def render_raw_latex_inline(self, element):
+        # 'a line\\pause' reaches here as the text 'a line\' and the macro
+        # '\pause', which LaTeX reads as a break and the word: the macro's
+        # backslash closes the one before it.
+        if self._open_backslash:
+            self.check_latex(element.children[1:])
+        else:
+            self.check_latex(element.children)
+        self._open_backslash = False
+        # An overlay after a macro in a sentence, '\item<2>', is not part
+        # of the macro's element but the start of the text after it.
+        self._after_macro = element.children
+        return super().render_raw_latex_inline(element)
+
+    def render_raw_text(self, element):
+        text = element.children
+        macro, self._after_macro = self._after_macro, None
+        if macro is not None:
+            match = OVERLAY_SPEC_RE.match(text)
+            if match:
+                self.slide_only(macro + match.group(0), replacing=macro)
+        self._open_backslash = (len(text) - len(text.rstrip('\\'))) % 2 == 1
+        return super().render_raw_text(element)
+
+    def render_directive(self, element):
+        if element.name in CONDITIONAL_DIRECTIVES:
+            return self.render_conditional(element)   # the branch decides
+        if element.overlay:
+            self.slide_only('@%s%s' % (element.name, element.overlay))
+        elif element.name in SLIDE_ONLY_DIRECTIVES:
+            self.slide_only('@' + element.name)
+        if element.kind == 'latex':
+            self.check_latex(element.text)
+
+        if element.name != 'note':
+            return super().render_directive(element)
+
+        # '@note' is a box in the text, the template's 'note': on paper
+        # there is no second screen to send it to.  Text on the directive
+        # line starts the note, as it does in a deck; '[item]' and other
+        # options are \note's, and there is no \note.
+        body = self.render_children(element)
+        if element.kind == 'friendly':
+            lead = ''.join(self.render(block)
+                           for block in element.title).strip()
+            body = lead + '\n' + body if body else lead + '\n'
+        return '\\begin{note}\n%s\\end{note}\n' % body
 
     def render_heading(self, element):
         title, command, label, starred = document_heading_attributes(
@@ -3931,6 +4096,10 @@ Converts the Markdown source `text' into a complete Beamer document.
     # After the body, so that the renderer's quote state belongs to the deck
     # and not to whatever the title happened to end with.
     render_metadata(markdown, meta)
+    # A value is rendered as a paragraph, not as a document, so what only a
+    # slide means in a title is noted but not yet reported.
+    if document:
+        markdown.renderer.refuse_slide_only()
 
     variables = build_variables(meta, slides, document)
 

@@ -30,6 +30,13 @@ that a deck never did; `lang`, `geometry`, the subtitle and institute in
   in place, and there is no way to say `[htbp]` or `[H]`.
 * *A bibliography.* `\cite` and `\bibliography` written by hand work;
   pandoc's `[@key]` and `bibliography:` are the model for more.
+* *Columns that break across a page.* `@columns` is minipages side by
+  side, so a column longer than what is left of the page moves to the next
+  one whole. `paracol` breaks, but wants every width at its
+  `\begin{paracol}`, which `DocumentRenderer` would have to gather from
+  the `@column` lines first.
+* *Overlay-shaped text.* A document refuses `\cmd<2>` by its shape, so
+  prose such as `\ldots<3>` is refused too; nobody has written one.
 
 **The ignored metadata.** Five keys parse and are then discarded:
 

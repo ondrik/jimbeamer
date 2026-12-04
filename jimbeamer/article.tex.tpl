@@ -5,16 +5,20 @@
 %% The body is the same LaTeX a deck's would be, apart from the headings,
 %% which are \section and its kin rather than frames.  So the macros the
 %% renderer emits are defined here exactly as they are there -- a test
-%% holds the two templates to that -- and beamerarticle supplies the rest:
-%% @columns, @block, @theorem, \alert and \pause written in a deck keep
-%% working in a document, which is what that package is for.
+%% holds the two templates to that.  Beamer itself is not loaded, not even
+%% as beamerarticle: a document is an article and nothing else, and what
+%% only a slide means -- \pause, \only, an overlay, \alert -- is an error
+%% the converter reports before LaTeX sees it.  What a deck has that an
+%% article can use as well is defined below in an article's terms:
+%% @theorem and kin by amsthm, @block and @note as boxes, @columns as
+%% minipages side by side.
 
 \documentclass[$classoptions]{$documentclass}
 
-%% Before beamerarticle, which loads xcolor without dvipsnames: \hlorg
-%% wants 'Orange', and asking afterwards is an option clash.
+%% dvipsnames for \hlorg, which wants 'Orange'.  Before tcolorbox, which
+%% loads xcolor without it, and asking afterwards is an option clash.
 \usepackage[dvipsnames]{xcolor}
-\usepackage{beamerarticle}
+\usepackage{amsthm}
 \usepackage{hyperref}
 %% A link is coloured and marked by the renderer, as on a slide; hyperref's
 %% own boxes around it would be a second marking, and a red one.
@@ -65,10 +69,48 @@ $minted
 \newcommand{\hldgr}[1]{\textcolor{olive!20!green}{#1}}
 \newcommand{\hlvio}[1]{\textcolor[rgb]{0.7,0,0.35}{#1}}
 
-%% A deck's \pausex means nothing on paper; beamerarticle already makes
-%% \pause do nothing, and this follows it.
-\newcommand{\xpause}[0]{\pause}
-\newcommand{\pausex}[0]{\xpause}
+%% The theorem-likes a deck may open with '@theorem [title]', which beamer
+%% predefines and an article does not.  One counter for all of them.
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{claim}[theorem]{Claim}
+\newtheorem{fact}[theorem]{Fact}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\newtheorem{observation}[theorem]{Observation}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+%% @block, @alertblock and @exampleblock, as boxes in the colours beamer's
+%% default theme gives them; the title bar only when there is a title.
+%% '@note' is a box as well -- on paper there is no second screen for it.
+\usepackage{tcolorbox}
+\tcbset{jbbox/.style={colback=white, fonttitle=\bfseries,
+                      before skip=1ex, after skip=1ex}}
+\newtcolorbox{block}[1]{jbbox, colframe=blue!50!black,
+                        IfBlankF={#1}{title={#1}}}
+\newtcolorbox{alertblock}[1]{jbbox, colframe=red!60!black,
+                             IfBlankF={#1}{title={#1}}}
+\newtcolorbox{exampleblock}[1]{jbbox, colframe=green!40!black,
+                               IfBlankF={#1}{title={#1}}}
+\newtcolorbox{note}{jbbox, colframe=black!40, coltitle=black,
+                    colbacktitle=black!10, title={Note}}
+
+%% @columns: minipages side by side, each half an em narrower than it says
+%% so that the widths a slide sums to \textwidth leave a gap between them,
+%% the room beamer finds in the slide's margins.  The option -- '[T]' and
+%% kin -- is accepted and ignored: every column is top-aligned.  A column
+%% cannot break across a page, which a slide's never needed to.
+\newenvironment{columns}[1][]
+  {\par\medskip\noindent\hbox to\textwidth\bgroup\ignorespaces}
+  {\unskip\egroup\par\medskip}
+\newenvironment{column}[1]
+  {\begin{minipage}[t]{\dimexpr#1-0.5em\relax}}
+  {\end{minipage}\hfill\ignorespacesafterend}
 
 %% metadata: header-includes, and anything written under '@preamble'
 $headerincludes

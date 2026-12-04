@@ -2033,6 +2033,159 @@ def test_a_slide_block_in_a_document_writes_nothing(tmp_path, script):
     assert not target.exists()
 
 
+SLIDE_ONLY_REFUSED = "jimbeamer: error: '%s' is for slides, and a document" \
+    ' has none'
+
+
+@pytest.mark.parametrize('body, construct', [
+    pytest.param('a \\pause b\n', '\\pause', id='pause-inline'),
+    pytest.param('a\n\n\\pausex\n\nb\n', '\\pausex', id='pausex-line'),
+    pytest.param('* a\n\\pausex\n* b\n', '\\pausex', id='pausex-in-a-list'),
+    pytest.param('a \\only<2>{b}\n', '\\only<2>', id='only-with-overlay'),
+    pytest.param('a \\uncover{b}\n', '\\uncover', id='uncover-bare'),
+    pytest.param('a \\alert{b}\n', '\\alert', id='alert'),
+    pytest.param('a \\note{b}\n', '\\note', id='raw-note'),
+    pytest.param('* \\item<2-> a\n', '\\item<2->', id='overlay-on-a-macro'),
+    pytest.param('\\begin{itemize}[<+->]\n\\item a\n\\end{itemize}\n',
+                 '[<+->]', id='default-overlay-option'),
+    pytest.param('\\begin{itemize}\n\\item<3> a\n\\end{itemize}\n',
+                 '\\item<3>', id='overlay-in-an-environment'),
+    pytest.param('\\begin{block}<2>{T}\na\n\\end{block}\n',
+                 '\\begin{block}<2>', id='overlay-on-an-environment'),
+    pytest.param('\\begin{frame}\na\n\\end{frame}\n', '\\begin{frame}',
+                 id='frame'),
+    pytest.param('\\begin{overprint}\na\n\\end{overprint}\n',
+                 '\\begin{overprint}', id='overprint'),
+    pytest.param('@block<2> T\na\n@end\n', '@block<2>',
+                 id='overlay-on-a-directive'),
+    pytest.param('@uncover<3>\na\n@end\n', '@uncover<3>',
+                 id='overlay-directive-named-once'),
+    pytest.param('@only\na\n@end\n', '@only', id='only-directive'),
+    pytest.param('@alert\na\n@end\n', '@alert', id='alert-directive'),
+    pytest.param('@onlyenv\na\n@end\n', '@onlyenv', id='slide-environment'),
+    pytest.param('@itemize[<+->]\n* a\n@end\n', '[<+->]',
+                 id='overlay-option-on-a-directive'),
+])
+def test_what_only_a_slide_means_is_refused_in_a_document(
+        render_document, capsys, body, construct):
+    """An article has no slides to pause between or overlays to show, and
+its template loads nothing of beamer's: refused, by name."""
+    with pytest.raises(SystemExit) as caught:
+        render_document('# A\n\n' + body)
+    assert str(caught.value) == (
+        'jimbeamer: a document cannot hold what only a slide means;'
+        ' remove it, or keep it inside an @if')
+    assert capsys.readouterr().err.splitlines() == [
+        SLIDE_ONLY_REFUSED % construct]
+
+
+@pytest.mark.parametrize('body', [
+    pytest.param('a line\\\\pause on\n', id='a-break-then-the-word'),
+    pytest.param('$a<2$ and $b \\le 3$\n', id='maths'),
+    pytest.param('`\\pause` and `\\item<2>`\n', id='code-span'),
+    pytest.param('```latex\n\\pause\n\\item<2>\n```\n', id='fence'),
+    pytest.param('\\begin{lstlisting}\n\\pause\n\\end{lstlisting}\n',
+                 id='verbatim-environment'),
+    pytest.param('@if slides\n\\pause\n@end if\n', id='an-if-not-taken'),
+    pytest.param('@ifnot slides\na\n@else\n\\pause\n@end ifnot\n',
+                 id='an-else-not-taken'),
+    pytest.param('% \\pause\na\n', id='a-comment-line'),
+    pytest.param('\\begin{tabular}{l}\n$a < b$ \\\\\n\\end{tabular}\n',
+                 id='a-less-than-in-latex'),
+    pytest.param('@columns\n@column 0.5\na\n@column 0.5\nb\n@end\n',
+                 id='columns'),
+])
+def test_what_a_document_can_mean_is_not_refused(render_document, body):
+    assert render_document('# A\n\n' + body)
+
+
+def test_everything_only_a_slide_means_is_reported_at_once(render_document,
+                                                           capsys):
+    with pytest.raises(SystemExit):
+        render_document('# A\n\na \\pause b\n\n@block<2> T\nc\n@end\n\n'
+                        'd \\only<3>{e} and again \\pause\n')
+    assert capsys.readouterr().err.splitlines() == [
+        SLIDE_ONLY_REFUSED % '\\pause',
+        SLIDE_ONLY_REFUSED % '@block<2>',
+        SLIDE_ONLY_REFUSED % '\\only<3>',
+    ]
+
+
+def test_what_only_a_slide_means_in_the_title_is_refused(convert, capsys):
+    with pytest.raises(SystemExit):
+        convert('---\ndocumentclass: article\ntitle: A \\alert{B}\n---\n\n'
+                '# A\n')
+    assert SLIDE_ONLY_REFUSED % '\\alert' in capsys.readouterr().err
+
+
+def test_what_only_a_slide_means_is_kept_in_a_deck(render):
+    body = render('# A\n\na \\pause b \\only<2>{c}\n\n@block<2> T\nd\n@end\n')
+    assert '\\pause' in body
+    assert '\\only<2>{c}' in body
+    assert '\\begin{block}<2>{T}' in body
+
+
+def test_what_only_a_slide_means_writes_nothing(tmp_path, script):
+    source = tmp_path / 'notes.md'
+    source.write_text('---\ndocumentclass: article\n---\n\n# A\n\n'
+                      'a \\pause b\n', encoding='utf-8')
+    target = tmp_path / 'notes.tex'
+    done = run(script, str(source), '-o', str(target))
+    assert done.returncode != 0
+    assert SLIDE_ONLY_REFUSED % '\\pause' in done.stderr
+    assert not target.exists()
+
+
+@pytest.mark.parametrize('body, expected', [
+    pytest.param('@note\nn\n@end\n', '\\begin{note}\nn\n\n\\end{note}\n',
+                 id='a-box'),
+    pytest.param('@note mind the gap\nn\n@end\n',
+                 '\\begin{note}\nmind the gap\nn\n\n\\end{note}\n',
+                 id='text-on-the-line-starts-it'),
+    pytest.param('@note[item]\nn\n@end\n', '\\begin{note}\nn\n\n\\end{note}\n',
+                 id='options-are-dropped'),
+])
+def test_a_note_in_a_document_is_a_box(render_document, body, expected):
+    assert expected in render_document('# A\n\n' + body)
+
+
+def test_a_note_in_a_deck_is_still_a_note(render):
+    assert '\\note{%\nn\n\n}' in render('# A\n\n@note\nn\n@end\n')
+
+
+@pytest.mark.parametrize('name', ['block', 'alertblock', 'exampleblock'])
+def test_an_untitled_block_has_an_empty_title(render, name):
+    """Without the '{}', beamer took the first word of the body for the
+title -- and the article's box would do the same."""
+    body = render('# A\n\n@%s\nfirst words\n@end\n' % name)
+    assert '\\begin{%s}{}\nfirst words' % name in body
+
+
+THEOREM_NAMES = sorted('theorem lemma corollary definition example remark'
+                       ' proposition claim fact observation conjecture'
+                       .split())
+
+
+@pytest.mark.parametrize('name', THEOREM_NAMES)
+def test_the_document_template_defines_every_theorem(article_template, name):
+    assert '\\newtheorem{%s}' % name in without_comments(article_template)
+
+
+def test_the_theorem_list_is_the_directive_list(jimbeamer):
+    """'proof' comes with amsthm; every other bracket-titled directive
+must be defined by the template, which the test above checks."""
+    assert set(THEOREM_NAMES) | {'proof'} == \
+        jimbeamer.BRACKET_TITLE_DIRECTIVES
+
+
+@pytest.mark.parametrize('name', ['block', 'alertblock', 'exampleblock',
+                                  'note', 'columns', 'column'])
+def test_the_document_template_defines_the_boxes_and_columns(
+        article_template, name):
+    assert re.search(r'\\new(?:tcolorbox|environment)\{%s\}' % name,
+                     without_comments(article_template))
+
+
 def test_a_slide_block_in_a_deck_is_still_a_slide(convert):
     assert '\\begin{frame}{S}' in convert('===\ntitle: S\n---\n\nx\n')
 
@@ -2048,8 +2201,14 @@ def test_conditionals_work_in_a_document(convert):
 def test_a_document_gets_the_document_template(convert):
     result = convert('---\ndocumentclass: article\n---\n\n# A\n')
     assert '\\documentclass[]{article}' in result
-    assert '\\usepackage{beamerarticle}' in result
+    assert '\\usepackage{amsthm}' in result
     assert '\\section{A}' in result
+
+
+def test_a_document_loads_nothing_of_beamer(article_template):
+    """An article is an article: what only a slide means is refused by the
+converter, so nothing of beamer's is needed to make it compile."""
+    assert 'beamer' not in without_comments(article_template)
 
 
 def test_a_template_given_with_t_is_kept_for_a_document(jimbeamer, opts):
@@ -2071,7 +2230,7 @@ article would fail at the first \\usetheme."""
     args = parse_args([str(source)])
     result = jimbeamer.convert(args.file.read(), args.template.read(), args)
     assert 'DECK TEMPLATE' not in result
-    assert '\\usepackage{beamerarticle}' in result
+    assert '\\usepackage{amsthm}' in result
 
 
 @pytest.mark.parametrize('meta, present, absent', [
@@ -2312,7 +2471,8 @@ def test_the_two_templates_define_the_same_macros(template,
                                                   article_template):
     """The body is the same LaTeX in either, so what the renderer emits
 has to be defined in both -- this is what catches a macro added to one."""
-    only_on_slides = {'jbprojected', 'backupbegin', 'backupend'}
+    only_on_slides = {'jbprojected', 'backupbegin', 'backupend', 'xpause',
+                      'pausex'}
     assert macros_defined(template) - only_on_slides == \
         macros_defined(article_template)
 
@@ -3189,7 +3349,7 @@ def test_directive_unknown_environment_needs_no_table_entry(render):
                  id='before-a-friendly-title'),
     pytest.param('@block<2->{Later}', '\\begin{block}<2->{Later}',
                  id='before-latex-arguments'),
-    pytest.param('@block<2->', '\\begin{block}<2->\n', id='on-its-own'),
+    pytest.param('@block<2->', '\\begin{block}<2->{}\n', id='on-its-own'),
 ])
 def test_directive_overlay(render, source, expected):
     assert expected in render('# S\n\n%s\ntext\n@end\n' % source)
@@ -4993,8 +5153,10 @@ def test_the_deck_compiles(tmp_path, script, deck, deck_path):
 @pdflatex_needed
 @pytest.mark.parametrize('documentclass', ['article', 'book'])
 def test_a_document_compiles(tmp_path, script, documentclass):
-    """Everything a deck may hold, in a document, through beamerarticle:
-columns, a theorem, \\pausex, a listing, a footnote, a link to a label."""
+    """Everything a deck may hold that a document can mean too, defined in
+the article template's own terms: columns, theorems and a proof, blocks
+with and without a title, a note, listings inside a box and a column, a
+footnote, a link to a label."""
     done, log = compile_latex(tmp_path, doc("""
         ---
         documentclass: %s
@@ -5025,18 +5187,55 @@ columns, a theorem, \\pausex, a listing, a footnote, a link to a label."""
         Every path is feasible.
         @end
 
-        \\pausex
+        @proof
+        By induction.
+        @end
+
+        @definition
+        A *path* is a sequence.
+        @end
+
+        @lemma
+        @remark
+        @corollary
+        @proposition
+        @claim
+        @fact
+        @observation
+        @conjecture
+        @example
+        Nested.
+        @end lemma
+
+        @block Results
+        A titled block.
+        @end
+
+        @block
+        An untitled one.
+        @end
+
+        @alertblock Careful
+        @exampleblock
+        ```C
+        if (x > 0) { y = 1; }
+        ```
+        @end alertblock
+
+        @note mind the gap
+        A note.
+        @end
 
         @columns
         @column 0.5
         * left[^n]
-        @column 0.5
+        @column 50%%
         * right
-        @end columns
 
         ```C
         if (x > 0) { y = 1; }
         ```
+        @end columns
 
         ![A figure](f.png){width=0.3}
     """ % documentclass), script)

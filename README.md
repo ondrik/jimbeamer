@@ -1014,7 +1014,9 @@ An abstract may have paragraphs.
 
 Everything in [Writing a deck](#writing-a-deck) carries over — maths,
 listings, the `@` directives, `@if`, highlights, footnotes, raw LaTeX —
-except what only makes sense on a slide:
+except what only makes sense on a slide. A document is an article and
+nothing else: what only a slide means is an error, not something quietly
+dropped.
 
 | On a slide | In a document |
 |---|---|
@@ -1025,7 +1027,11 @@ except what only makes sense on a slide:
 | a `===` slide block | an error: there are no slides to declare, and the conversion stops with no output |
 | `---` starts a slide | a horizontal rule |
 | a footnote is set again on a later slide | one footnote per document; a later reference is its mark |
-| `\pausex` | nothing |
+| `@columns`, `@column 0.4` | minipages side by side, at the widths given, less a gap between them; a column cannot break across a page |
+| `@block`, `@alertblock`, `@exampleblock` | a box, with the title in a bar when there is one |
+| `@note` | a box titled "Note", in the text |
+| `@theorem`, `@lemma`, `@definition`, `@proof`, ... | `amsthm`'s, numbered on one counter |
+| `\pause`, `\pausex`, `\only`, `\uncover`, `\alert`, `\note`, `@only`, `@alert`, any overlay (`\item<2>`, `@block<2>`, `[<+->]`), `\begin{frame}` | an error, each one named, and no output |
 
 Two keys belong to documents only:
 
@@ -1055,15 +1061,20 @@ the authors and the date, where a deck's title page has them. The
 footline's short forms, the themes, `aspectratio` and `section-titles`
 mean nothing here, and are ignored without a word, as `geometry` is in a
 deck: one file may be built as both, as long as it writes its slides as
-headings. `@if notes ... @end if` with `-V notes=true` is how the two
-differ.
+headings and keeps what only a slide means inside an `@if`. `@if slides
+... @end if`, with `-V slides=true` when building the deck, is how the
+two differ: a branch not taken is not looked at, so a `\pause` in it is no
+error. Code — a fence, a `` `span` ``, a verbatim environment — is never
+looked at either.
 
-The template is `article.tex.tpl`, and it loads `beamerarticle`, beamer's
-own package for exactly this: `@columns`, `@block`, `@theorem`, `\alert`
-and the overlay commands work in an article. Columns are set one after the
-other rather than side by side, which is that package's choice for paper.
-`-t` replaces the template for a document as for a deck;
-`JIMBEAMER_TEMPLATE` only replaces the deck's.
+The template is `article.tex.tpl`. It loads nothing of beamer's: what a
+document can mean as well as a deck is defined there in an article's own
+terms — `amsthm` for the theorems, `tcolorbox` for the blocks and the
+note, minipages for the columns — and what it cannot is refused before
+LaTeX sees it. `-t` replaces the template for a document as for a deck;
+`JIMBEAMER_TEMPLATE` only replaces the deck's. A document template of your
+own needs the environments above, or a document using them will not
+build.
 
 
 ## Everything is LaTeX, including your prose
