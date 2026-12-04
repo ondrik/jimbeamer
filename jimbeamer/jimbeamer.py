@@ -3918,8 +3918,9 @@ class DocumentRenderer(BeamerRenderer):
     """Renders a document rather than a deck: 'documentclass: article'.
 
 Everything but the headings is the deck's renderer unchanged, which is the
-point -- the body is the same LaTeX, and beamerarticle in the template makes
-the beamer environments a deck may use work in an article.  A heading is a
+point -- the body is the same LaTeX, and the template defines in an
+article's own terms what a deck may use that an article can mean; what
+only a slide means is refused.  A heading is a
 sectioning command, by its level counted down from the top one; there are
 no frames, so no slide level, and a footnote is one per document.
 """
@@ -4032,6 +4033,22 @@ overlay specification that only a slide means.
                 self.slide_only(macro + match.group(0), replacing=macro)
         self._open_backslash = (len(text) - len(text.rstrip('\\'))) % 2 == 1
         return super().render_raw_text(element)
+
+    # The macros a span or a highlight writes are checked as a typed one
+    # would be: '[x]{.alert}' is '\alert{x}' by another name (#57).
+    def render_span(self, element):
+        for name in SPAN_CLASS_RE.findall(element.attributes):
+            if name in SLIDE_ONLY_COMMANDS:
+                self.slide_only('{.%s}' % name)
+        return super().render_span(element)
+
+    def render_highlight(self, element):
+        levels = self.highlights[element.sign]
+        key = HIGHLIGHTS[element.sign][0]
+        for name in levels[min(element.level, len(levels)) - 1]:
+            if name in SLIDE_ONLY_COMMANDS:
+                self.slide_only('%s: %s' % (key, name))
+        return super().render_highlight(element)
 
     def render_directive(self, element):
         if element.name in CONDITIONAL_DIRECTIVES:

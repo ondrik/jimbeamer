@@ -168,7 +168,9 @@ template defines as minipages side by side. What only a slide means --
 `SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES`,
 an overlay after one of `OVERLAY_COMMANDS` (beamer's list, so `\ldots<3>`
 is prose) or after any `\begin{...}` -- is collected while rendering
-and reported all at once, then `sys.exit`. Code is never looked at, nor a branch of an
+and reported all at once, then `sys.exit`. So is such a command written
+by the converter rather than typed: a span's class, `[x]{.alert}`, or a
+level of a highlight key (#57). Code is never looked at, nor a branch of an
 `@if` not taken, which is how one source still builds as both. An overlay
 in running text is the start of the `RawText` *after* the macro, not part
 of it, and `a\\pause` reaches the renderer as `a\` and `\pause`; both are

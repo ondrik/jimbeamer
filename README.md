@@ -1081,7 +1081,7 @@ dropped.
 | `@block`, `@alertblock`, `@exampleblock` | a box, with the title in a bar when there is one |
 | `@note` | a box titled "Note", in the text |
 | `@theorem`, `@lemma`, `@definition`, `@proof`, ... | `amsthm`'s, numbered on one counter |
-| `\pause`, `\pausex`, `\only`, `\uncover`, `\alert`, `\note`, `@only`, `@alert`, an overlay on a command or environment beamer gives one to (`\item<2>`, `\textbf<2>`, `@block<2>`, `[<+->]`), `\begin{frame}` | an error, each one named, and no output |
+| `\pause`, `\pausex`, `\only`, `\uncover`, `\alert`, `\note`, `@only`, `@alert`, `[text]{.alert}` or a highlight level made of `alert`, an overlay on a command or environment beamer gives one to (`\item<2>`, `\textbf<2>`, `@block<2>`, `[<+->]`), `\begin{frame}` | an error, each one named, and no output |
 
 Two keys belong to documents only:
 
