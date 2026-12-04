@@ -11,6 +11,7 @@ The Beamer preamble lives in an external template file (see --template).
 """
 
 import argparse
+import decimal
 import importlib.resources
 import marko
 import marko.block
@@ -588,6 +589,11 @@ ABSTRACT_OPEN_RE = re.compile(r'[ \t]*@abstract[ \t]*$')
 
 # A bare number is a fraction of \textwidth, so '@column 0.3' is enough.
 BARE_NUMBER_RE = re.compile(r'\d*\.?\d+$')
+
+# A percentage, '20%', which pandoc users write for an image's width.
+# Passed through, its '%' would open a LaTeX comment and swallow the rest of
+# the line -- ']{f.png}' and all -- so it is read as the fraction it means.
+PERCENT_RE = re.compile(r'(\d*\.?\d+)%$')
 
 # Sugar, not semantics: an unlisted directive still works, you just write
 # the brackets yourself.  A friendly argument becomes a width for these,
@@ -2301,6 +2307,23 @@ deep unset, it gives it the second value.
 
 
 ###########################################
+def relative_length(text):
+    """relative_length(str) -> str or None
+
+The fraction a width or height stands for, to be multiplied by \\textwidth
+or \\textheight: a bare number as it is, '0.3', and a percentage divided by
+a hundred, '20%' to '0.2'.  None for anything else, such as '4cm', which is
+a length already and is used as written.
+"""
+    if BARE_NUMBER_RE.match(text):
+        return text
+    match = PERCENT_RE.match(text)
+    if not match:
+        return None
+    return format((decimal.Decimal(match.group(1)) / 100).normalize(), 'f')
+
+
+###########################################
 def length(value):
     """length(object) -> str or None
 
@@ -3507,8 +3530,9 @@ inside a dropped branch says nothing either.
             return DIRECTIVE_DEFAULT_ARGUMENTS.get(element.name, '')
 
         if element.name in WIDTH_DIRECTIVES:
-            if BARE_NUMBER_RE.match(element.text):
-                return '{%s\\textwidth}' % element.text
+            fraction = relative_length(element.text)
+            if fraction is not None:
+                return '{%s\\textwidth}' % fraction
             return '{%s}' % element.text    # a length such as 4cm
 
         title = ''.join(self.render(block) for block in element.title).strip()
@@ -3674,8 +3698,9 @@ there rather than a decision taken here for each of the three kinds.
         options = []
         for key, value in element.values.items():
             relative_to = IMAGE_LENGTHS.get(key)
-            if relative_to and BARE_NUMBER_RE.match(value):
-                value = '%s\\%s' % (value, relative_to)
+            fraction = relative_length(value) if relative_to else None
+            if fraction is not None:
+                value = '%s\\%s' % (fraction, relative_to)
             options.append('%s=%s' % (key, value))
         options.extend(element.flags)
 

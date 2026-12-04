@@ -504,11 +504,11 @@ An environment of your own needs no registration — `@onlyenv<2>` becomes
 The argument is read from its first character. `<`, `[` or `{` means the rest
 is LaTeX and is handed over exactly as written, which is how you reach
 overlays, optional arguments and multi-argument signatures. Anything else is
-*friendly*: a bare number is a fraction of `\textwidth` (`@column 0.3`), and a
-bare title is parsed as Markdown (`@block Results **so far**`). The tool
-knows, for the common environments, that `block`-likes take `{title}` and
-`theorem`-likes take
-`[title]`; an unlisted environment still works, you just write the brackets
+*friendly*: a bare number is a fraction of `\textwidth` (`@column 0.3`), as
+is a percentage (`@column 30%`), and a bare title is parsed as Markdown
+(`@block Results **so far**`). The tool knows, for the common environments,
+that `block`-likes take `{title}` and `theorem`-likes take `[title]`; an
+unlisted environment still works, you just write the brackets
 yourself.
 
 Four things close a directive: `@end` (optionally naming what it closes), the
@@ -766,9 +766,11 @@ LaTeX allows four; beamer has templates for three.)
 ```
 
 `width` and `height` are measured against the slide when they are bare
-numbers, so `width=0.8` is `0.8\textwidth`; anything else (`50mm`) is used as
-written. Unknown keys and bare flags pass through into `\includegraphics`. An
-attribute value containing spaces must be quoted: `trim="0 0 0 10"`.
+numbers, so `width=0.8` is `0.8\textwidth`, and when they are percentages, as
+pandoc writes them: `width=80%` is the same `0.8\textwidth`. Anything else
+(`50mm`) is used as written. Unknown keys and bare flags pass through into
+`\includegraphics`. An attribute value containing spaces must be quoted:
+`trim="0 0 0 10"`.
 
 An image alone in a paragraph **with** alt text becomes a centred `figure`
 with the alt text as its caption, parsed as Markdown; with empty alt text it
