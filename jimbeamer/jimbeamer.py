@@ -644,8 +644,24 @@ SLIDE_ONLY_DIRECTIVES = (SLIDE_ONLY_ENVIRONMENTS
 # a specification has to hold a digit, a '+' or a '.'.
 OVERLAY_SPEC = r'<(?=[^<>\n]*[\d+.])[-+\d.,|()@ a-z]*>'
 OVERLAY_SPEC_RE = re.compile(OVERLAY_SPEC)
-OVERLAY_AFTER_RE = re.compile(r'(\\(?:begin\{[^{}\n]*\}|[A-Za-z@]+\*?))'
-                              r'(' + OVERLAY_SPEC + r')')
+OVERLAY_AFTER_RE = re.compile(
+    r'(\\(?:begin\{[^{}\n]*\}|(?P<name>[A-Za-z@]+)\*?))'
+    r'(?P<spec>' + OVERLAY_SPEC + r')')
+
+# The commands beamer reads an overlay specification after, as its user
+# guide lists them, so that only those are refused with one in a document:
+# '\ldots<3>' is an ellipsis and a '<3>', and no business of beamer's.
+# Every environment may be given one, '\begin{block}<2>', so those are not
+# listed and are refused whatever their name.
+OVERLAY_COMMANDS = SLIDE_ONLY_COMMANDS | frozenset('''
+    item bibitem textbf textit textsl textrm textsf texttt textmd textup
+    textsc textnormal emph color textcolor includegraphics hyperlink
+    hypertarget label part section subsection subsubsection newcommand
+    renewcommand newenvironment renewenvironment
+'''.split())
+# A macro element as the parser hands it over, '\item' with nothing after
+# it, which is the only shape an overlay can follow in running text.
+BARE_COMMAND_RE = re.compile(r'\\([A-Za-z@]+)\*?$')
 OVERLAY_OPTION_RE = re.compile(r'\[' + OVERLAY_SPEC + r'\]')
 # One control sequence at a time, so that '\\pause' -- a line break, then
 # the word -- is read as TeX reads it and not as '\pause'.
@@ -3964,7 +3980,9 @@ overlay specification that only a slide means.
             if match.group(1) in SLIDE_ONLY_ENVIRONMENTS:
                 self.slide_only('\\begin{%s}' % match.group(1))
         for match in OVERLAY_AFTER_RE.finditer(text):
-            self.slide_only(match.group(1) + match.group(2))
+            if match.group('name') in OVERLAY_COMMANDS \
+                    or match.group('name') is None:     # an environment
+                self.slide_only(match.group(1) + match.group('spec'))
         for match in OVERLAY_OPTION_RE.finditer(text):
             self.slide_only(match.group(0))
 
@@ -3995,7 +4013,8 @@ overlay specification that only a slide means.
     def render_raw_text(self, element):
         text = element.children
         macro, self._after_macro = self._after_macro, None
-        if macro is not None:
+        command = BARE_COMMAND_RE.match(macro or '')
+        if command and command.group(1) in OVERLAY_COMMANDS:
             match = OVERLAY_SPEC_RE.match(text)
             if match:
                 self.slide_only(macro + match.group(0), replacing=macro)

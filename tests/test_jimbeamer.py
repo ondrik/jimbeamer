@@ -2046,6 +2046,11 @@ SLIDE_ONLY_REFUSED = "jimbeamer: error: '%s' is for slides, and a document" \
     pytest.param('a \\alert{b}\n', '\\alert', id='alert'),
     pytest.param('a \\note{b}\n', '\\note', id='raw-note'),
     pytest.param('* \\item<2-> a\n', '\\item<2->', id='overlay-on-a-macro'),
+    pytest.param('a \\textbf<3>{b}\n', '\\textbf<3>',
+                 id='overlay-on-a-text-style'),
+    pytest.param('\\begin{center}\n\\includegraphics<2>{f}\n'
+                 '\\end{center}\n', '\\includegraphics<2>',
+                 id='overlay-on-a-graphic-in-latex'),
     pytest.param('\\begin{itemize}[<+->]\n\\item a\n\\end{itemize}\n',
                  '[<+->]', id='default-overlay-option'),
     pytest.param('\\begin{itemize}\n\\item<3> a\n\\end{itemize}\n',
@@ -2094,6 +2099,10 @@ its template loads nothing of beamer's: refused, by name."""
                  id='a-less-than-in-latex'),
     pytest.param('@columns\n@column 0.5\na\n@column 0.5\nb\n@end\n',
                  id='columns'),
+    pytest.param('hearts \\ldots<3> and \\LaTeX<2>\n',
+                 id='a-command-beamer-gives-no-overlay'),
+    pytest.param('\\begin{tabular}{l}\n\\ldots<3> \\\\\n\\end{tabular}\n',
+                 id='the-same-in-latex'),
 ])
 def test_what_a_document_can_mean_is_not_refused(render_document, body):
     assert render_document('# A\n\n' + body)
