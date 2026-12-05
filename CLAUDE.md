@@ -265,7 +265,12 @@ a bare title as Markdown.
   break. The raw LaTeX blocks do not, so each asks at parse time whether
   a blank line follows (`blank_line_follows()`, which only peeks) and
   writes the break itself -- without it a `\vspace` between a rule and
-  the text below landed in the text's paragraph (#60).
+  the text below landed in the text's paragraph (#60). A paragraph, the
+  other way round, drops its break when a `\begin{...}` or a directive
+  opens on the very next line (`runs_into_latex()`), or the sentence
+  above an equation ends in a `\par` (#66) -- but keeps it above a list,
+  where the blank line is what pandoc writes and dropping it moved ten
+  pages of the regression deck.
 - `parse_one_block()` does one turn of marko's block loop. marko only offers
   `parse_source()`, which runs until nothing matches, and a container ending at
   a marker of its own cannot use that.
