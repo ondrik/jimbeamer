@@ -18,6 +18,9 @@
 %% dvipsnames for \hlorg, which wants 'Orange'.  Before tcolorbox, which
 %% loads xcolor without it, and asking afterwards is an option clash.
 \usepackage[dvipsnames]{xcolor}
+%% amsmath for align and kin, '@align*' as much as \begin{align*}; beamer
+%% loads it itself.  Before amsthm, as amsthm asks.
+\usepackage{amsmath}
 \usepackage{amsthm}
 \usepackage{hyperref}
 %% A link is coloured and marked by the renderer, as on a slide; hyperref's

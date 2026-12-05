@@ -500,7 +500,25 @@ For every **regular** ...        x_1 &= y_2 \\
 ```
 
 An environment of your own needs no registration — `@onlyenv<2>` becomes
-`\begin{onlyenv}<2>`, whatever the tool knows about `onlyenv`.
+`\begin{onlyenv}<2>`, whatever the tool knows about `onlyenv`. A star is
+part of the name, so `@align*` is `\begin{align*}`, and `@end align*`
+names it.
+
+**Display maths is the exception** to the rule above: `@equation`, `@align`,
+`@gather`, `@multline`, `@flalign`, `@alignat`, `@eqnarray` and
+`@displaymath`, starred or not, hold LaTeX as `\begin{align}` does, since
+Markdown is never what is meant in there — `*`, `_` and `\\` all mean
+something else in maths. The body is passed through as written, and a
+blank line at either end of it is dropped, since a `\par` is an error in
+display maths. Text straight below the `@end` goes on with the paragraph,
+as it does below `\end{equation}`; after a blank line it starts a new one.
+
+```markdown
+@align*
+a_1 &= b_2 \\
+e   &= f
+@end
+```
 
 The argument is read from its first character. `<`, `[` or `{` means the rest
 is LaTeX and is handed over exactly as written, which is how you reach
@@ -1087,6 +1105,7 @@ dropped.
 | `@block`, `@alertblock`, `@exampleblock` | a box, with the title in a bar when there is one |
 | `@note` | a box titled "Note", in the text |
 | `@theorem`, `@lemma`, `@definition`, `@proof`, ... | `amsthm`'s, numbered on one counter |
+| `@align`, `\begin{align}` and the rest of display maths | `amsmath`'s, which the template loads as beamer does |
 | `\pause`, `\pausex`, `\only`, `\uncover`, `\alert`, `\note`, `@only`, `@alert`, `[text]{.alert}` or a highlight level made of `alert`, an overlay on a command or environment beamer gives one to (`\item<2>`, `\textbf<2>`, `@block<2>`, `[<+->]`), `\begin{frame}` | an error, each one named, and no output |
 
 Two keys belong to documents only:

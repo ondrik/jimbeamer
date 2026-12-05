@@ -125,11 +125,12 @@ syn match jimbeamerOption /[A-Za-z][-A-Za-z0-9_]*=[^ \t}]*/ contained
 " Directives: '@name arguments' to '@end'
 " ---------------------------------------------------------------------------
 
-syn match jimbeamerDirective /^\s*@[A-Za-z][-A-Za-z0-9_]*/
+syn match jimbeamerDirective /^\s*@[A-Za-z][-A-Za-z0-9_]*\*\=/
       \ nextgroup=jimbeamerDirectiveArgs
 syn match jimbeamerDirectiveArgs /.*$/ contained
       \ contains=jimbeamerOverlay,jimbeamerMath,jimbeamerLatexMacro
-syn match jimbeamerDirectiveEnd /^\s*@end\%([ \t]\+[A-Za-z][-A-Za-z0-9_]*\)\=[ \t]*$/
+syn match jimbeamerDirectiveEnd
+      \ /^\s*@end\%([ \t]\+[A-Za-z][-A-Za-z0-9_]*\*\=\)\=[ \t]*$/
 syn match jimbeamerOverlay /<[^>\n]*>/ contained
 
 " '@preamble' is LaTeX for the preamble rather than an environment on a
@@ -139,6 +140,15 @@ syn match jimbeamerOverlay /<[^>\n]*>/ contained
 syn region jimbeamerPreamble matchgroup=jimbeamerDirective
       \ start=/^\s*@preamble[ \t]*$/
       \ end=/^\s*@end\%([ \t]\+preamble\)\=[ \t]*$/
+      \ end=/^\s\{0,3}#\{1,6}\%([ \t]\|$\)/me=s-1
+      \ keepend contains=jimbeamerLatexMacro,jimbeamerComment
+
+" A maths directive, '@align*' to '@end', holds LaTeX as a \begin{align*}
+" does, which is MATH_DIRECTIVES: no Markdown is read in there, so none is
+" coloured.  After the general match, for the reason the preamble is.
+syn region jimbeamerMathDirective matchgroup=jimbeamerDirective
+      \ start=/^\s*@\z(equation\|align\|gather\|multline\|flalign\|alignat\|eqnarray\|displaymath\)\*\=\%([^-A-Za-z0-9_*]\|$\)\@=/
+      \ end=/^\s*@end\%([ \t]\+\z1\*\=\)\=[ \t]*$/
       \ end=/^\s\{0,3}#\{1,6}\%([ \t]\|$\)/me=s-1
       \ keepend contains=jimbeamerLatexMacro,jimbeamerComment
 
@@ -410,6 +420,7 @@ hi def link jimbeamerDirective        Statement
 hi def link jimbeamerPreamble        String
 hi def link jimbeamerDirectiveEnd     Statement
 hi def link jimbeamerDirectiveArgs    Normal
+hi def link jimbeamerMathDirective    jimbeamerMathDisplay
 hi def link jimbeamerOverlay          Special
 hi def link jimbeamerLatexEnv         String
 hi def link jimbeamerLatexMacro       Function
