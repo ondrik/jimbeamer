@@ -587,10 +587,14 @@ IMAGE_LENGTHS = {'width': 'textwidth', 'height': 'textheight'}
 # the cap was CommonMark's rather than ours, and with that rule gone there
 # is nothing left for it to protect.  A directive lines up with the list
 # item or the column it belongs to, which is where an author puts it.
-DIRECTIVE_RE = re.compile(r'[ \t]*@(?P<name>[A-Za-z][-\w]*)(?P<args>.*)$',
-                          re.MULTILINE)
+# A name may end in a star, '@align*', which is part of the environment's
+# name and not an argument: it used to be read as one, and '@align*' came
+# out as '\begin{align}{*}', numbered, with a '{*}' in its first row (#62).
+DIRECTIVE_RE = re.compile(
+    r'[ \t]*@(?P<name>[A-Za-z][-\w]*\*?)(?P<args>.*)$', re.MULTILINE)
 DIRECTIVE_END_RE = re.compile(
-    r'[ \t]*@end(?:[ \t]+(?P<name>[A-Za-z][-\w]*))?[ \t]*$', re.MULTILINE)
+    r'[ \t]*@end(?:[ \t]+(?P<name>[A-Za-z][-\w]*\*?))?[ \t]*$',
+    re.MULTILINE)
 
 # A beamer overlay specification, '<2->', allowed in front of the arguments.
 OVERLAY_RE = re.compile(r'(<[^>\n]*>)[ \t]*')
@@ -630,6 +634,15 @@ BRACKET_TITLE_DIRECTIVES = frozenset("""
 """.split())
 
 # and a mandatory {title} for anything else, which is what block-likes want.
+
+# Display maths, whose body is LaTeX rather than Markdown, like a
+# \begin{...}: Markdown is never what is meant in there, where '*', '_' and
+# '\\' mean something else, and reading it as Markdown turned a row's '\\'
+# into '\' and ended the body in a blank line, a \par display maths refuses
+# (#62).  The starred forms are these names with a '*'.
+MATH_DIRECTIVES = frozenset("""
+    equation align gather multline flalign alignat eqnarray displaymath
+""".split())
 
 # Directives that are a command rather than an environment: '@note' becomes
 # \note{...}, so Markdown can be written inside something beamer spells as a
@@ -2678,8 +2691,10 @@ anything still open inside it, the way </ul> does in HTML.
     breaks_paragraph = True
 
     def __init__(self, info):
-        (self.name, self.overlay, self.kind, self.text,
-         self.title, self.children, self.closed_by_heading) = info
+        (self.name, self.overlay, self.kind, self.text, self.title,
+         self.children, self.closed_by_heading, self.verbatim) = info
+        # verbatim: (the body as written, whether a blank line follows) for
+        # MATH_DIRECTIVES, whose body is not Markdown; None for the rest
 
     @classmethod
     def match(cls, source):
@@ -2702,15 +2717,57 @@ anything still open inside it, the way </ul> does in HTML.
             # a title may hold Markdown, '@block Results **so far**'
             title = source.parser.parse(text).children
 
-        children, closed_by_heading = [], False
+        children, closed_by_heading, verbatim = [], False, None
         open_directives(source).append(name)
         try:
-            children, closed_by_heading = cls.parse_body(source, name)
+            if name.rstrip('*') in MATH_DIRECTIVES:
+                children, closed_by_heading, lines = \
+                    cls.parse_verbatim_body(source, name)
+                # Text right below an equation goes on with its paragraph,
+                # and after a blank line starts a new one; LaTeX tells the
+                # two apart, so the blank line has to reach it (see #60).
+                verbatim = (lines, not closed_by_heading
+                            and blank_line_follows(source))
+            else:
+                children, closed_by_heading = cls.parse_body(source, name)
         finally:
             open_directives(source).pop()
 
         return (name, overlay, kind, text, title, children,
-                closed_by_heading)
+                closed_by_heading, verbatim)
+
+    @classmethod
+    def parse_verbatim_body(cls, source, name):
+        """parse_verbatim_body(Source, str) -> (list, bool, str)
+
+The lines up to whatever closes this directive, untouched, as a
+\\begin{...} keeps them; MATH_DIRECTIVES are read this way.  What closes
+it is what closes any directive, less a sibling and a '---', which are
+never one in maths.  The list holds only a mismatched '@end', which has
+to be reported and not typeset.
+"""
+        lines, children = [], []
+        while not source.exhausted:
+            line = source.next_line()
+            if line is None:
+                break                       # left the enclosing container
+            end = DIRECTIVE_END_RE.match(line)
+            if end:
+                closes = end.group('name')
+                if closes in (None, name):
+                    source.consume()
+                    break
+                if closes in open_directives(source):
+                    break
+                source.consume()
+                children.append(MismatchedDirectiveEnd(
+                    line.strip(), list(open_directives(source))))
+                continue
+            if HEADING_LINE_RE.match(line):
+                return children, True, ''.join(lines)
+            source.consume()
+            lines.append(line)
+        return children, False, ''.join(lines)
 
     @classmethod
     def parse_body(cls, source, name):
@@ -3659,6 +3716,14 @@ nothing, which minted will not take.
 
         body = self.render_children(element)
         arguments = self.directive_arguments(element)
+        after = '\n'
+        if element.verbatim is not None:
+            # as written, less the blank lines at its ends: a \par is an
+            # error in display maths
+            text, ends_paragraph = element.verbatim
+            text = text.strip('\n')
+            body += text + '\n' if text.strip() else ''
+            after = '\n\n' if ends_paragraph else '\n'
 
         if element.name in COMMAND_DIRECTIVES:
             # A macro has no title, so text on the directive line is the
@@ -3675,8 +3740,9 @@ nothing, which minted will not take.
             return '\\%s%s%s{%%\n%s}\n' % (element.name, element.overlay,
                                             options, body)
 
-        return '\\begin{%s}%s%s\n%s\\end{%s}\n' % (
-            element.name, element.overlay, arguments, body, element.name)
+        return '\\begin{%s}%s%s\n%s\\end{%s}%s' % (
+            element.name, element.overlay, arguments, body, element.name,
+            after)
 
     def render_conditional(self, element):
         """render_conditional(Directive) -> str
@@ -4089,6 +4155,8 @@ overlay specification that only a slide means.
             self.slide_only('@' + element.name)
         if element.kind == 'latex':
             self.check_latex(element.text)
+        if element.verbatim is not None:
+            self.check_latex(element.verbatim[0])
 
         ratios = None
         if element.name == 'columns' and self._directive_depth == 0:

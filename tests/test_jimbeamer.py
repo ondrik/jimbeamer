@@ -3530,6 +3530,82 @@ def test_raw_latex_ending_the_frame_adds_no_blank_line(render):
 
 
 ###########################################
+# Maths directives: '@align*' ... '@end'
+###########################################
+
+@pytest.mark.parametrize('name', ['align*', 'equation*', 'gather*',
+                                  'multline*', 'flalign*'])
+def test_a_starred_directive_is_the_starred_environment(render, name):
+    """The star was read as an argument: '\\begin{align}{*}', numbered,
+with '{*}' in the first row (#62)."""
+    body = render('# S\n\n@%s\nx\n@end\n' % name)
+    assert '\\begin{%s}\nx\n\\end{%s}' % (name, name) in body
+    assert '{*}' not in body
+
+
+def test_any_directive_may_be_starred(render):
+    body = render('# S\n\n@itemize*\n* a\n@end itemize*\n')
+    assert '\\begin{itemize*}' in body
+    assert '\\end{itemize*}' in body
+
+
+@pytest.mark.parametrize('name', ['equation', 'align', 'gather', 'multline',
+                                  'flalign', 'eqnarray', 'displaymath'])
+def test_a_maths_directive_ends_without_a_blank_line(render, name):
+    """A blank line is a \\par, which display maths refuses: 'Missing $
+inserted' (#62)."""
+    body = render('# S\n\n@%s\nx = 1\n@end\n' % name)
+    assert '\\begin{%s}\nx = 1\n\\end{%s}' % (name, name) in body
+
+
+def test_a_maths_directive_body_is_latex_not_markdown(render):
+    """'\\\\' stayed '\\' under Markdown's escape, and the rows ran
+together; '*' and '_' are maths in here too (#62)."""
+    source = '@align\na_1 &= *b_2* \\\\\ne &= f\n@end align\n'
+    assert '\\begin{align}\na_1 &= *b_2* \\\\\ne &= f\n\\end{align}' \
+        in render('# S\n\n' + source)
+
+
+def test_a_maths_directive_keeps_its_latex_arguments(render):
+    assert '\\begin{alignat}{2}\na &= b & c &= d\n\\end{alignat}' \
+        in render('# S\n\n@alignat{2}\na &= b & c &= d\n@end\n')
+
+
+def test_a_maths_directive_in_a_list_item(render):
+    body = render('# S\n\n* item\n\n  @equation*\n  y_1 = *2*\n  @end\n')
+    assert '\\begin{equation*}\ny_1 = *2*\n\\end{equation*}' in body
+    assert body.count('\\begin{itemize}') == 1
+
+
+def test_a_maths_directive_is_closed_by_a_heading(render, capsys):
+    body = render('# S\n\n@equation\nx\n\n# T\n\ny\n')
+    assert '\\begin{equation}\nx\n\\end{equation}' in body
+    assert '\\begin{frame}{T}' in body
+
+
+def test_text_right_below_an_equation_goes_on_with_its_paragraph(render):
+    """A blank line after display maths starts a new paragraph, and text
+straight below it does not; LaTeX tells them apart, so the output must."""
+    body = render('# S\n\n@equation\nx\n@end\nwhere x\n\n@equation\ny\n'
+                  '@end\n\nNew one\n')
+    assert '\\end{equation}\nwhere x' in body
+    assert '\\end{equation}\n\nNew one' in body
+
+
+def test_a_mismatched_end_in_a_maths_directive_is_not_typeset(render, capsys):
+    body = render('# S\n\n@equation\nx\n@end nosuch\n@end\n')
+    assert '\\begin{equation}\nx\n\\end{equation}' in body
+    assert "'@end nosuch' closes nothing" in capsys.readouterr().err
+
+
+def test_what_only_a_slide_means_in_a_maths_directive_is_refused(
+        render_document, capsys):
+    with pytest.raises(SystemExit):
+        render_document('# A\n\n@equation\n\\only<2>{x}\n@end\n')
+    assert SLIDE_ONLY_REFUSED % '\\only<2>' in capsys.readouterr().err
+
+
+###########################################
 # Environment directives: '@name ... @end'
 ###########################################
 
@@ -5567,6 +5643,44 @@ footnote, a link to a label."""
         | KLEE |  1024 |
 
         ![A figure](f.png){width=0.3}
+    """ % documentclass), script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
+    assert (tmp_path / 'deck.pdf').exists()
+
+
+@pdflatex_needed
+@pytest.mark.parametrize('documentclass', ['beamer', 'article'])
+def test_maths_directives_compile(tmp_path, script, documentclass):
+    """Every one of them failed: a blank line before '\\end' in all, a lost
+row break in '@align', and no amsmath in an article at all (#62)."""
+    done, log = compile_latex(tmp_path, doc("""
+        ---
+        documentclass: %s
+        ---
+
+        # Maths
+
+        @equation
+        x = 1
+        @end
+
+        @align*
+        a_1 &= b_2 \\\\
+        e &= f
+        @end
+
+        @gather
+        g = h
+        @end gather
+
+        @alignat{2}
+        a &= b & c &= d
+        @end
+
+        \\begin{multline*}
+        p \\\\ q
+        \\end{multline*}
     """ % documentclass), script)
     errors = [line for line in log.splitlines() if line.startswith('!')]
     assert errors == [], '\n'.join(errors)

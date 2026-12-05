@@ -126,6 +126,12 @@ that wraps== too
 | Tool | Cell holding $x_t$ | `cell_code` |
 |:-----|:------------------:|------------:|
 | KLEE | a **bold** cell    | 1024        |
+
+@align*
+a_1 &= *b_2* \\\\
+@end
+
+after the maths
 """
 
 PROSE = """\
@@ -460,6 +466,19 @@ would colour a commented-out slide as live code."""
     assert 'jimbeamerHtmlComment' in groups_on(probed, 'int hidden;')
     assert 'jimbeamerCodeFence' not in groups_on(probed, 'int hidden;')
     assert not groups_on(probed, 'after the comment')
+
+
+@vim_needed
+def test_a_maths_directive_holds_latex_not_markdown(sample):
+    """'@align*' is read like \\begin{align*} since #62, so its '*' and '_'
+are maths, not emphasis -- and the region ends at its '@end'."""
+    groups = groups_on(sample, 'a_1 &=')
+    assert 'jimbeamerMathDirective' in groups
+    assert not [group for group in groups if 'Italic' in group
+                or 'Emphasis' in group or 'Bold' in group]
+    assert 'jimbeamerDirective' in groups_on(sample, '@align*')
+    assert 'jimbeamerMathDirective' not in groups_on(sample,
+                                                     'after the maths')
 
 
 @vim_needed

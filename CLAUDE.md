@@ -75,6 +75,7 @@ near the top of `jimbeamer`:
 | `COMMAND_DIRECTIVES` | which emit `\name{...}` instead of an environment |
 | `SLIDE_ONLY_COMMANDS`, `SLIDE_ONLY_ENVIRONMENTS`, `SLIDE_ONLY_DIRECTIVES`, `OVERLAY_COMMANDS` | what a document refuses, and which commands an overlay is refused after |
 | `DIRECTIVE_DEFAULT_ARGUMENTS` | `@columns` and the block-likes without arguments |
+| `MATH_DIRECTIVES` | which directives hold LaTeX rather than Markdown -- display maths, the one exception to the rule below |
 | `TABLE_COLUMNS`, `TABLE_WRAP_COLUMNS`, `TABLE_WRAP_WIDTH` | a pipe table's column letters, and when it becomes a `tabularx` |
 | `LISTINGS_LANGUAGES` | fence word to `listings` language |
 | `HIGHLIGHTERS` | `listings` or `minted`, and what `highlighter:` may say |
@@ -97,7 +98,11 @@ not usage, and the rest of this file assumes them:
 **The syntax is what says how the contents are treated.** `@theorem ... @end`
 holds Markdown; `\begin{align} ... \end{align}` holds LaTeX and is emitted
 untouched. That is why both work without the tool knowing either name, and why
-no name-to-environment table is needed.
+no name-to-environment table is needed. Display maths is the one exception,
+`MATH_DIRECTIVES`: `@align` held Markdown too until #62, which turned `\\`
+into `\` and ended the body in a blank line -- a `\par` display maths
+refuses -- and Markdown is never what is meant there. A star is part of a directive's name, so
+`@align*` is `\begin{align*}`, not `align` with a `{*}` argument.
 
 **A slide is declared, not only headed.** A heading is sugar for a metadata
 block's `title:`, the way `@column 0.3` is sugar for `@column{0.3\textwidth}`.
