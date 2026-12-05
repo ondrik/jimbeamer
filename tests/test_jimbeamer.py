@@ -2639,6 +2639,7 @@ has to be defined in both -- this is what catches a macro added to one."""
 @pytest.mark.parametrize('setting', [
     '\\IfFileExists{ulem.sty}', '\\usepackage{listings}', 'upquote=true',
     'breaklines=true', '$linkstyle', '$minted', '$headerincludes',
+    '\\usepackage[T1]{fontenc}',
 ])
 def test_the_document_template_sets_up_what_the_deck_one_does(
         template, article_template, setting):
@@ -4982,9 +4983,12 @@ def test_template_settings_that_listings_needs(template):
 
 upquote: 'B' in a C listing came out as typographic quotes.
 breaklines: long lines ran off the edge of the slide and were clipped.
+T1: upquote's '"' is \\textquotedbl, which OT1 lacks, and the build stopped
+at the first string literal (#64).
 """
     assert 'upquote' in template
     assert 'breaklines=true' in template
+    assert '\\usepackage[T1]{fontenc}' in without_comments(template)
 
 
 def test_template_loads_xspace(template):
@@ -5681,6 +5685,32 @@ row break in '@align', and no amsmath in an article at all (#62)."""
         \\begin{multline*}
         p \\\\ q
         \\end{multline*}
+    """ % documentclass), script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
+    assert (tmp_path / 'deck.pdf').exists()
+
+
+@pdflatex_needed
+@pytest.mark.parametrize('documentclass', ['beamer', 'article'])
+def test_a_double_quote_in_a_listing_compiles(tmp_path, script,
+                                              documentclass):
+    """upquote sets it as \\textquotedbl, which OT1 lacks: 'Command
+\\textquotedbl unavailable in encoding OT1', in a deck only (#64)."""
+    done, log = compile_latex(tmp_path, doc("""
+        ---
+        documentclass: %s
+        ---
+
+        # X {.fragile}
+
+        ```C
+        puts("hi");
+        ```
+
+        ```python
+        print("a \\"quoted\\" word", 'and a single')
+        ```
     """ % documentclass), script)
     errors = [line for line in log.splitlines() if line.startswith('!')]
     assert errors == [], '\n'.join(errors)

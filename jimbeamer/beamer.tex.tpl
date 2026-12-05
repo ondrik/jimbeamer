@@ -118,6 +118,9 @@
 }
 
 \usepackage{$fontfamily}          % metadata: fontfamily
+%% T1, as the article has: upquote below sets a listing's '"' as
+%% \textquotedbl, which OT1 lacks, so 'puts("hi");' stopped the build.
+\usepackage[T1]{fontenc}
 \usepackage{color}
 \usepackage{graphicx}
 %% A pipe table is a tabular ruled the booktabs way, or a tabularx when its
