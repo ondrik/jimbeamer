@@ -293,7 +293,10 @@ a bare title as Markdown.
   was checked by compiling it.
 - **`upquote` and `breaklines`** are not optional: without them `'B'` in a C
   listing becomes typographic quotes and long lines are clipped at the slide
-  edge. There is a test asserting both are still in the template.
+  edge. There is a test asserting both are still in the template. And
+  upquote wants **T1**: it sets `"` as `\textquotedbl`, which OT1 lacks, so
+  until #64 every string literal in a deck's listing stopped the build
+  (the article template had T1 already).
 - **babel arms its shorthands at `\begin{document}`, and beamer tokenises a
   frame's body.** Together they defeat both obvious cures for a language that
   makes `-` active (Czech, Slovak): `\shorthandoff{-}` in the preamble is
