@@ -1783,17 +1783,42 @@ def test_a_signed_highlight_macro_can_be_chosen(convert, key, source,
 
 @pytest.mark.parametrize('source, expected', [
     pytest.param('=++=x==', '\\hlgr{\\textbf{x}}', id='plus-two'),
-    pytest.param('=+++=x==', '\\hlgr{\\textbf{x}}', id='plus-three'),
-    pytest.param('=++++++=x==', '\\hlgr{\\textbf{x}}', id='plus-six'),
     pytest.param('=--=x==', '\\hlrd{\\textbf{x}}', id='minus-two'),
-    pytest.param('=---=*x*==', '\\hlrd{\\textbf{\\emph{x}}}',
-                 id='minus-three'),
     pytest.param('===x==', '\\hlbl{\\textbf{x}}', id='plain-two'),
-    pytest.param('====x==', '\\hlbl{\\textbf{x}}', id='plain-three'),
     pytest.param('===a\nb==', '\\hlbl{\\textbf{a\nb}}', id='plain-wraps'),
 ])
-def test_the_second_level_adds_bold_and_saturates(render, source, expected):
+def test_the_second_level_adds_bold(render, source, expected):
     assert expected in render('# S\n\n%s\n' % source)
+
+
+@pytest.mark.parametrize('sign, colour', [
+    pytest.param('+', 'hlgr', id='plus'),
+    pytest.param('-', 'hlrd', id='minus'),
+    pytest.param('=', 'hlbl', id='plain'),
+])
+@pytest.mark.parametrize('level, size', [
+    (3, 'hllarge'), (4, 'hlLarge'), (5, 'hlLARGE'), (6, 'hlhuge'),
+    (7, 'hlHuge'), (9, 'hlHuge'),
+])
+def test_each_level_above_the_second_is_a_size_larger(render, sign, colour,
+                                                      level, size):
+    """From \\large to \\Huge, where it saturates.  The plain highlight's
+sign is '=', so its level n has n + 1 of them in the opener."""
+    opener = '=' + sign * level + '=' if sign != '=' else '=' * (level + 1)
+    assert '\\%s{\\textbf{\\%s{x}}}' % (colour, size) \
+        in render('# S\n\n%sx==\n' % opener)
+
+
+def test_a_level_above_the_second_holds_markdown(render):
+    assert '\\hlrd{\\textbf{\\hllarge{\\emph{x}}}}' \
+        in render('# S\n\n=---=*x*==\n')
+
+
+def test_the_sizes_are_macros_ending_with_their_text(template):
+    """'\\large{x}' would leave the rest of the paragraph large."""
+    for size in ('large', 'Large', 'LARGE', 'huge', 'Huge'):
+        assert '\\newcommand{\\hl%s}[1]{{\\%s #1}}' % (size, size) \
+            in template
 
 
 @pytest.mark.parametrize('setting', [
@@ -1846,9 +1871,11 @@ def test_highlight_levels(jimbeamer, value, expected):
 def test_the_default_levels_are_read_as_a_key_would_be(jimbeamer):
     levels = {sign: jimbeamer.highlight_levels(None, default)
               for sign, (_, default) in jimbeamer.HIGHLIGHTS.items()}
-    assert levels == {'': (('hlbl',), ('hlbl', 'textbf')),
-                      '+': (('hlgr',), ('hlgr', 'textbf')),
-                      '-': (('hlrd',), ('hlrd', 'textbf'))}
+    sizes = ('hllarge', 'hlLarge', 'hlLARGE', 'hlhuge', 'hlHuge')
+    assert levels == {
+        sign: ((colour,), (colour, 'textbf'))
+        + tuple((colour, 'textbf', size) for size in sizes)
+        for sign, colour in (('', 'hlbl'), ('+', 'hlgr'), ('-', 'hlrd'))}
 
 
 def test_a_plain_level_leaves_the_lines_of_equals_alone(render):
