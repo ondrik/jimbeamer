@@ -3497,6 +3497,38 @@ def test_macro_line_is_not_a_paragraph_of_prose(render):
     assert '\\hlbl{pros}: and some words' in body
 
 
+@pytest.mark.parametrize('latex', [
+    pytest.param('\\noindent\\rule{2cm}{1pt}', id='macro-line'),
+    pytest.param('\\begin{center}\nx\n\\end{center}', id='environment'),
+])
+def test_a_blank_line_after_raw_latex_is_a_paragraph_break(render, latex):
+    """It rendered as nothing, so the LaTeX and the paragraph after it were
+one paragraph in the PDF, 'B' on the rule's line (#60)."""
+    body = render('# F\n\nA\n\n%s\n\nB\n' % latex)
+    assert 'A\n\n%s\n\nB\n' % latex in body
+
+
+def test_a_vspace_between_a_rule_and_text_stands_between_them(render):
+    body = render('# F\n\n\\noindent\\rule{\\linewidth}{0.4pt}\n\n'
+                  '\\vspace{3mm}\n\nUnder the rule\n')
+    assert ('\\noindent\\rule{\\linewidth}{0.4pt}\n\n\\vspace{3mm}\n\n'
+            'Under the rule') in body
+
+
+@pytest.mark.parametrize('latex', [
+    pytest.param('\\noindent\\rule{2cm}{1pt}', id='macro-line'),
+    pytest.param('\\begin{center}\nx\n\\end{center}', id='environment'),
+])
+def test_raw_latex_with_text_right_below_it_stays_joined(render, latex):
+    """No blank line, no break: what is written is what LaTeX reads."""
+    body = render('# F\n\n%s\nB\n' % latex)
+    assert '%s\nB' % latex in body
+
+
+def test_raw_latex_ending_the_frame_adds_no_blank_line(render):
+    assert '\\medskip\n\\end{frame}' in render('# F\n\nA\n\n\\medskip\n')
+
+
 ###########################################
 # Environment directives: '@name ... @end'
 ###########################################
