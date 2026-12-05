@@ -3509,6 +3509,42 @@ one paragraph in the PDF, 'B' on the rule's line (#60)."""
     assert 'A\n\n%s\n\nB\n' % latex in body
 
 
+@pytest.mark.parametrize('block, opener', [
+    pytest.param('\\begin{equation}\nx\n\\end{equation}',
+                 '\\begin{equation}', id='raw-environment'),
+    pytest.param('@equation\nx\n@end', '\\begin{equation}',
+                 id='maths-directive'),
+    pytest.param('@center\nx\n@end', '\\begin{center}', id='directive'),
+])
+def test_text_straight_above_latex_is_not_a_paragraph_of_its_own(
+        render, block, opener):
+    """The blank line it was given was a \\par before the display: an empty
+paragraph, extra space above it, and a page break allowed between the
+sentence and its equation (#66)."""
+    body = render('# F\n\nThe sum is\n%s\nwhere x is.\n' % block)
+    assert 'The sum is\n%s' % opener in body
+
+
+def test_a_blank_line_above_latex_is_still_a_paragraph_break(render):
+    body = render('# F\n\nThe sum is\n\n\\begin{equation}\nx\n'
+                  '\\end{equation}\n')
+    assert 'The sum is\n\n\\begin{equation}' in body
+
+
+def test_text_straight_above_latex_in_a_list_item(render):
+    body = render('# F\n\n* The sum is\n  \\begin{equation}\n  x\n'
+                  '  \\end{equation}\n')
+    assert 'The sum is\n\\begin{equation}' in body
+
+
+def test_text_straight_above_a_nested_list_keeps_its_blank_line(render):
+    """A loose list's item text above its nested list: LaTeX adds
+\\partopsep after a \\par, pandoc writes the blank line, and dropping it
+moved ten of the regression deck's pages.  Not what #66 is about."""
+    body = render('# F\n\n* one\n  * a\n  * b\n\n* two\n')
+    assert '\\item one\n\n\\begin{itemize}' in body
+
+
 def test_a_vspace_between_a_rule_and_text_stands_between_them(render):
     body = render('# F\n\n\\noindent\\rule{\\linewidth}{0.4pt}\n\n'
                   '\\vspace{3mm}\n\nUnder the rule\n')

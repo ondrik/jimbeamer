@@ -2255,6 +2255,31 @@ minimum.
 
     override = True
 
+    def __init__(self, lines):
+        super().__init__(lines)
+        self.ends_paragraph = getattr(lines, 'ends_paragraph', True)
+
+    @classmethod
+    def parse(cls, source):
+        """parse(Source) -> list | SetextHeading
+
+marko's, noting on the lines whether the paragraph runs straight into
+LaTeX: a '\\begin{...}' or a directive on the very next line.  Writing the
+usual blank line there put a \\par the source never asked for in front of
+it -- before an equation, an empty paragraph, extra space above the display
+and a page break allowed between a sentence and its equation (#66).
+
+Only those two.  A paragraph straight above a list keeps its blank line
+even when the source has none: in a loose list that is the item's text
+above a nested list, LaTeX adds \\partopsep after a \\par, and pandoc
+writes the blank line too -- dropping it moved ten of the regression
+deck's forty pages.
+"""
+        lines = super().parse(source)
+        if isinstance(lines, list):
+            lines.ends_paragraph = not runs_into_latex(source)
+        return lines
+
     @classmethod
     def break_paragraph(cls, source, lazy=False):
         if super().break_paragraph(source, lazy):
@@ -2563,6 +2588,31 @@ every metadata value used to be.
 
 
 ###########################################
+###########################################
+def runs_into_latex(source):
+    """runs_into_latex(Source) -> bool
+
+Whether the next line opens a raw LaTeX environment or a directive,
+without consuming it or disturbing what the source last matched.  A line
+that closes one -- '@end', '@else', a sibling of one still open -- opens
+nothing, and the blank line before the '\\end' it becomes is harmless.
+"""
+    previous = source.match
+    try:
+        if source.expect_re(BEGIN_ENV_RE):
+            return True
+        directive = source.expect_re(DIRECTIVE_RE)
+        if not directive:
+            return False
+        name = directive.group('name')
+        if name in ('end', 'else'):
+            return False
+        return not (name in SIBLING_DIRECTIVES
+                    and name in open_directives(source))
+    finally:
+        source.match = previous
+
+
 ###########################################
 def blank_line_follows(source):
     """blank_line_follows(Source) -> bool
@@ -3517,7 +3567,8 @@ A slide's title, as Markdown where it parsed as Markdown.
         # break this renderer wrote is touched, which is why it is done
         # here and not on the text at large.
         text = text.replace('\\\\\n[', '\\\\\n{[}')
-        return text + ('\n' if element._tight else '\n\n')
+        tight = element._tight or not element.ends_paragraph
+        return text + ('\n' if tight else '\n\n')
 
     def render_blank_line(self, element):
         return ''

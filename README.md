@@ -512,6 +512,9 @@ something else in maths. The body is passed through as written, and a
 blank line at either end of it is dropped, since a `\par` is an error in
 display maths. Text straight below the `@end` goes on with the paragraph,
 as it does below `\end{equation}`; after a blank line it starts a new one.
+The same holds above: text on the line straight before an `@equation`, a
+`\begin{equation}` or any other directive or environment stays in its
+paragraph, and only a blank line between them ends it.
 
 ```markdown
 @align*
