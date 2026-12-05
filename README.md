@@ -528,7 +528,12 @@ is a percentage (`@column 30%`), and a bare title is parsed as Markdown
 (`@block Results **so far**`). The tool knows, for the common environments,
 that `block`-likes take `{title}` and `theorem`-likes take `[title]`; an
 unlisted environment still works, you just write the brackets
-yourself.
+yourself. The theorem-likes it knows — `theorem`, `lemma`, `corollary`,
+`proposition`, `claim`, `fact`, `conjecture`, `observation`, `definition`,
+`example`, `remark` and `proof` — are all defined in a deck and in a
+document, numbered on one counter. beamer predefines only some of them;
+the template adds the rest, in English whatever `lang:` says, and only where
+your `header-includes` has not defined one already.
 
 Four things close a directive: `@end` (optionally naming what it closes), the
 same name again for `@column`, so a row of columns needs no `@end` between
