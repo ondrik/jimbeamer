@@ -2550,6 +2550,21 @@ every metadata value used to be.
 
 
 ###########################################
+###########################################
+def blank_line_follows(source):
+    """blank_line_follows(Source) -> bool
+
+Whether the next line is blank, without consuming it.  A raw LaTeX block
+renders without a break of its own, and the blank line after it is marko's
+BlankLine, which renders as nothing -- so without asking, the block was
+joined to the paragraph after it, and a '\\vspace{3mm}' meant to stand
+between a rule and the text landed in the text's paragraph (#60).  A
+paragraph supplies its own break; these say whether they need one.
+"""
+    after = source.next_line()
+    return bool(after) and not after.strip()
+
+
 class RawLatexEnvironment(marko.block.BlockElement):
     """A LaTeX environment, '\\begin{tabularx}' to '\\end{tabularx}'.
 
@@ -2565,8 +2580,8 @@ no blank line in between.
     priority = 9
     breaks_paragraph = True
 
-    def __init__(self, text):
-        self.text = text
+    def __init__(self, parsed):
+        self.text, self.ends_paragraph = parsed
         self.children = []
 
     @classmethod
@@ -2608,7 +2623,7 @@ no blank line in between.
             print("%s: warning: '\\begin{%s}' was never closed"
                   % (PROG, name), file=sys.stderr)
 
-        return ''.join(lines).rstrip('\n')
+        return ''.join(lines).rstrip('\n'), blank_line_follows(source)
 
 
 class RawLatexMacroLine(marko.block.BlockElement):
@@ -2622,8 +2637,8 @@ follows, as a lazy continuation line, rather than tearing the list in two.
     priority = 9
     breaks_paragraph = False
 
-    def __init__(self, text):
-        self.text = text
+    def __init__(self, parsed):
+        self.text, self.ends_paragraph = parsed
         self.children = []
 
     @classmethod
@@ -2636,7 +2651,7 @@ follows, as a lazy continuation line, rather than tearing the list in two.
     def parse(cls, source):
         line = source.next_line()
         source.consume()
-        return line.strip()
+        return line.strip(), blank_line_follows(source)
 
 
 class Directive(marko.block.BlockElement):
@@ -3741,11 +3756,12 @@ inside a dropped branch says nothing either.
         # consumed by split_slides(), which is where a slide is decided
         return ''
 
+    # a blank line after either is a paragraph break, as after a paragraph
     def render_raw_latex_environment(self, element):
-        return element.text + '\n'
+        return element.text + ('\n\n' if element.ends_paragraph else '\n')
 
     def render_raw_latex_macro_line(self, element):
-        return element.text + '\n'
+        return element.text + ('\n\n' if element.ends_paragraph else '\n')
 
     def render_html_block(self, element):
         return ''       # commented-out slides and <!-- notes -->

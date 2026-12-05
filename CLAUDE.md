@@ -256,6 +256,11 @@ a bare title as Markdown.
   a paragraph (the deck has a `tabularx` directly below a directive line with
   no blank line); a lone `\pausex` at column 0 must *not*, or the list it sits
   in is torn in two.
+- **A blank line renders as nothing**; a paragraph supplies its own
+  break. The raw LaTeX blocks do not, so each asks at parse time whether
+  a blank line follows (`blank_line_follows()`, which only peeks) and
+  writes the break itself -- without it a `\vspace` between a rule and
+  the text below landed in the text's paragraph (#60).
 - `parse_one_block()` does one turn of marko's block loop. marko only offers
   `parse_source()`, which runs until nothing matches, and a container ending at
   a marker of its own cannot use that.
