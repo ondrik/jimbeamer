@@ -327,7 +327,9 @@ a bare title as Markdown.
 - **The template's own comments contain the strings you search for.** This has
   produced three false results so far — a phantom `titlepage`, an
   `AtBeginSection` that was only being explained, and a `\sectionname` in the
-  note saying why `\sectionname` is not used. Any assertion that something is
+  note saying why `\sectionname` is not used. The reverse bites too: a
+  template comment naming `\begin{document}` splits every test that cuts
+  the output there in the wrong place. Any assertion that something is
   *absent* from the template must go through `without_comments()` in the
   tests; the same care is needed when grepping by hand.
 - **Three parts of the module decide where a fenced code block begins and

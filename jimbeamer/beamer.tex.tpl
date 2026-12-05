@@ -179,6 +179,25 @@ $minted
 
 \newcommand{\ol}[1]{\textcolor{blue}{\ifmmode \text{[OL: #1]}\else [OL: #1] \fi}}
 
+%% The theorem-likes '@name [title]' accepts that beamer does not define
+%% -- it has theorem, corollary, definition, example, fact, lemma and proof
+%% -- numbered with theorem as the article's are, so one source builds as
+%% both.  Deferred to the start of the document, and only if still
+%% undefined, so a deck that defined one in header-includes, the way round
+%% this until #65, keeps its own.  English names: beamer's translations
+%% cover only its own.
+\AtBeginDocument{%
+  \ifcsname proposition\endcsname\else
+    \newtheorem{proposition}[theorem]{Proposition}\fi
+  \ifcsname claim\endcsname\else\newtheorem{claim}[theorem]{Claim}\fi
+  \ifcsname conjecture\endcsname\else
+    \newtheorem{conjecture}[theorem]{Conjecture}\fi
+  \ifcsname observation\endcsname\else
+    \newtheorem{observation}[theorem]{Observation}\fi
+  \ifcsname remark\endcsname\else
+    \theoremstyle{remark}\newtheorem{remark}[theorem]{Remark}%
+    \theoremstyle{plain}\fi}
+
 %% Emitted at the top of every tight list, i.e. one whose items are single
 %% paragraphs. \providecommand so that a header-includes of your own wins.
 \providecommand{\tightlist}{%

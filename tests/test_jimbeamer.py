@@ -4991,6 +4991,15 @@ at the first string literal (#64).
     assert '\\usepackage[T1]{fontenc}' in without_comments(template)
 
 
+@pytest.mark.parametrize('name', ['proposition', 'claim', 'conjecture',
+                                  'observation', 'remark'])
+def test_the_deck_template_defines_what_beamer_does_not(template, name):
+    """Guarded, so header-includes defining one first is not an error."""
+    code = without_comments(template)
+    assert '\\ifcsname %s\\endcsname\\else' % name in code
+    assert '\\newtheorem{%s}[theorem]' % name in code
+
+
 def test_template_loads_xspace(template):
     """A macro in header-includes that wants the space after it kept
 (\\newcommand{\\eg}{e.g.\\xspace}) needs the package loaded here, since
@@ -5715,6 +5724,49 @@ def test_a_double_quote_in_a_listing_compiles(tmp_path, script,
     errors = [line for line in log.splitlines() if line.startswith('!')]
     assert errors == [], '\n'.join(errors)
     assert (tmp_path / 'deck.pdf').exists()
+
+
+@pdflatex_needed
+@pytest.mark.parametrize('documentclass', ['beamer', 'article'])
+def test_every_theorem_like_directive_compiles(tmp_path, script, jimbeamer,
+                                               documentclass):
+    """Every name '@name [title]' accepts has to be defined in both: beamer
+predefines only some, and '@proposition' stopped a deck with 'Environment
+proposition undefined' (#65)."""
+    body = '\n\n'.join('@%s Title\n%s text\n@end' % (name, name)
+                       for name in sorted(jimbeamer.BRACKET_TITLE_DIRECTIVES))
+    done, log = compile_latex(tmp_path, '---\ndocumentclass: %s\n---\n\n'
+                              '# Theorems\n\n%s\n' % (documentclass, body),
+                              script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
+    assert (tmp_path / 'deck.pdf').exists()
+
+
+@pdflatex_needed
+def test_a_deck_may_still_define_a_theorem_like_of_its_own(tmp_path,
+                                                            script):
+    """What a deck had to write until #65 must not now be 'already
+defined': the template defines only what is still undefined."""
+    done, log = compile_latex(tmp_path, doc("""
+        ---
+        header-includes: |
+          \\newtheorem{remark}{Note}
+          \\newtheorem{proposition}{Prop}
+        ---
+
+        # Theorems
+
+        @remark
+        r
+        @end
+
+        @proposition
+        p
+        @end
+    """), script)
+    errors = [line for line in log.splitlines() if line.startswith('!')]
+    assert errors == [], '\n'.join(errors)
 
 
 @pdflatex_needed
