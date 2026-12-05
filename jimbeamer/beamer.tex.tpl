@@ -188,6 +188,13 @@ $minted
 \newcommand{\hlgrey}[1]{\textcolor{black!50}{#1}}
 \newcommand{\hldgr}[1]{\textcolor{olive!20!green}{#1}}
 \newcommand{\hlvio}[1]{\textcolor[rgb]{0.7,0,0.35}{#1}}
+%% The sizes a highlight grows by from its third level, '=+++=x==' on.
+%% Macros taking the text, so the size ends with it.
+\newcommand{\hllarge}[1]{{\large #1}}
+\newcommand{\hlLarge}[1]{{\Large #1}}
+\newcommand{\hlLARGE}[1]{{\LARGE #1}}
+\newcommand{\hlhuge}[1]{{\huge #1}}
+\newcommand{\hlHuge}[1]{{\Huge #1}}
 
 
 

@@ -832,24 +832,30 @@ A sign between the opening `=`s picks another colour: `=+=good==` becomes
 and the rules are the same.
 
 Repeating the sign raises the level: `=++=better==` is bold as well,
-`\hlgr{\textbf{better}}`, and so is everything above it — `=+++=` and on
-saturate there. Red is the same with `=--=`. The signs may not be mixed.
+`\hlgr{\textbf{better}}`, and each level above that is a size larger,
+through LaTeX's own steps: `=+++=` is `\hlgr{\textbf{\hllarge{…}}}`, then
+`\hlLarge`, `\hlLARGE`, `\hlhuge` and `\hlHuge` at `=+++++++=`, where it
+saturates. Red is the same with `=--=`. The signs may not be mixed.
 The plain highlight's sign is `=` itself, so `===this==` is its bold level,
 `\hlbl{\textbf{this}}` — the same as `==**this**==`, one character
-shorter. A line of nothing but `=` (a setext underline, a slide block's
-`===`) has no text to hold, so neither is ever read as one.
+shorter — and `====this==` the first larger one. The size macros are the
+templates', and take the text, since `\large{x}` would leave the rest of
+the paragraph large; a wrapped paragraph keeps its line spacing, so a large
+word may crowd the line above it. A line of nothing but `=` (a setext
+underline, a slide block's `===`) has no text to hold, so neither is ever
+read as one.
 
 The key names the macros level by level: commas (or a YAML list) separate
 the levels, spaces nest macros within one, outermost first, and the last
 level serves every level above it. The defaults are written that way:
 
 ```yaml
-highlight-plus: hlgr, hlgr textbf     # the default, and likewise the others
+highlight-plus: hlgr, hlgr textbf, hlgr textbf hllarge  # how the default begins
 highlight-minus: [hlrd, alert, alert textit]
 ```
 
 A single name serves every level, so `highlight-plus: hlgr` gives up the
-bold. On the command line it is the comma form:
+bold and the sizes. On the command line it is the comma form:
 `-V highlight-minus=hlrd,alert`.
 
 **Strikethrough.** `~~like this~~` becomes `\sout{like this}`, from `ulem`,

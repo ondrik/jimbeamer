@@ -435,12 +435,25 @@ SPAN_ATTRIBUTES = r'[ \t]*%s(?:[ \t]+%s)*[ \t]*' % (SPAN_ATTRIBUTE,
 # Each has levels, '=++=better==' and on, one per repeat of the sign; the
 # plain one's sign is '=' itself, so its second level is '===this=='.
 # Commas separate the levels and spaces nest macros within one, outermost
-# first; the last level serves every level above it.  So a second level of
-# colour and bold is where '=+++=' and '====' and beyond saturate.
+# first; the last level serves every level above it.  The second level adds
+# bold, and each one above that a size, LaTeX's own steps from \large to
+# \Huge, where '=+++++++=' and beyond saturate.  The sizes are macros of
+# the templates, '\hllarge{x}', since a level names macros taking the text
+# and '\large{x}' would leave the rest of the paragraph large.
+HIGHLIGHT_SIZES = ('hllarge', 'hlLarge', 'hlLARGE', 'hlhuge', 'hlHuge')
+
+
+def highlight_default(colour):
+    """highlight_default(str) -> str: a highlight key's default levels."""
+    return ', '.join([colour, colour + ' textbf']
+                     + ['%s textbf %s' % (colour, size)
+                        for size in HIGHLIGHT_SIZES])
+
+
 HIGHLIGHTS = {
-    '': ('highlight', 'hlbl, hlbl textbf'),
-    '+': ('highlight-plus', 'hlgr, hlgr textbf'),
-    '-': ('highlight-minus', 'hlrd, hlrd textbf'),
+    '': ('highlight', highlight_default('hlbl')),
+    '+': ('highlight-plus', highlight_default('hlgr')),
+    '-': ('highlight-minus', highlight_default('hlrd')),
 }
 
 # A '"' opens a quotation when it follows one of these, or nothing at all,
@@ -1911,10 +1924,11 @@ The sign between the opening '='s picks the entry in HIGHLIGHTS, and so the
 macro: `\\hlbl`, `\\hlgr` or `\\hlrd` unless the metadata names others.
 Repeating the sign raises the level, '=++=this==', which picks among the
 macros the metadata names for that sign; the signs may not be mixed.  The
-plain highlight's sign is '=', so '===this==' is its second level.  The
-closer is '==' whatever the opener was.  The delimiters may not sit
-against whitespace, as with '**'; a setext underline or a slide block's
-'===' is a line of nothing but '=', so neither can open one.
+plain highlight's sign is '=', so '===this==' is its second level, bold,
+and each level above it a size larger.  The closer is '==' whatever the
+opener was.  The delimiters may not sit against whitespace, as with '**';
+a setext underline or a slide block's '===' is a line of nothing but '=',
+so neither can open one.
 """
 
     # above emphasis, so that '==**x**==' nests the right way round; below
